@@ -1,0 +1,27 @@
+# Render blueprint: the full game *with* the shared leaderboard.
+#
+#   Render dashboard → New → Blueprint → pick this repository → Apply.
+#
+# What it runs: the production build (`dist/`) served by Vite's preview server, which also answers
+# GET/POST /api/leaderboard. Free instances sleep after 15 minutes idle (first visit takes ~30 s to
+# wake) and their disk is wiped on every deploy, so saved times start over; attach a persistent disk
+# and point HUNT_BOARD_FILE at it to keep them.
+services:
+  - type: web
+    name: festival-crowd-hunt
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      # bind to every interface so Render's proxy can reach the server
+      - key: HUNT_HOST
+        value: 0.0.0.0
+      - key: HUNT_BOARD_FILE
+        value: data/times.json
+      # Render sets PORT itself; `npm start` binds the preview server to it
