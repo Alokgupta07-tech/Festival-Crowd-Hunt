@@ -5,7 +5,7 @@ twelve connected districts, about 10,700 animated people, 161 authored little st
 of procedural props, in a six-colour soft palette. There are no image assets and no downloaded
 models. Every mesh, pattern and animation is generated from source.
 
-**Play solo** or **pass the device between two players** — one hides Ziggy in a disguise of their
+**Play solo** or **pass the device between two players** - one hides Ziggy in a disguise of their
 choosing, the other searches for him.
 
 ![The festival town at the start of a game](docs/screenshot.jpg)
