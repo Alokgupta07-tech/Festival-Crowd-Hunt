@@ -68,7 +68,12 @@ export interface BoardModel {
 
 const UNAVAILABLE = 'The leaderboard is not available right now.';
 
-export function createBoardModel(load: () => Promise<Board> = () => loadBoard()): BoardModel {
+export interface BoardModelOptions {
+  /** true for a build with no server behind it: no request is ever made, so nothing fails */
+  readonly offline?: boolean;
+}
+
+export function createBoardModel(load: () => Promise<Board> = () => loadBoard(), options: BoardModelOptions = {}): BoardModel {
   let state: BoardState = { board: null, own: null, error: null };
   const listeners = new Set<(state: BoardState) => void>();
   /** only the answer to the newest request is used */
@@ -87,6 +92,11 @@ export function createBoardModel(load: () => Promise<Board> = () => loadBoard())
       };
     },
     async refresh() {
+      /* a static build has no endpoint: report it once rather than asking and failing */
+      if (options.offline) {
+        set({ ...state, error: UNAVAILABLE });
+        return;
+      }
       const ticket = ++serial;
       try {
         const board = await load();

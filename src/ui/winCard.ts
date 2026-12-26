@@ -2,6 +2,7 @@
 import { formatRunTime } from '../../shared/leaderboard';
 import type { GameState } from '../game/api';
 import { el, setAttr, setHidden, setText } from './dom';
+import { staticBuild } from './env';
 import { enteredStatus } from './diff';
 import type { BoardModel } from './leaderboard/model';
 import { createLeaderboardPanel } from './leaderboard/panel';
@@ -22,7 +23,20 @@ export function createWinCard(ctx: HudContext, model: BoardModel): HudPart {
   });
   const board = createLeaderboardPanel(model, ctx.announce);
   ctx.disposer.add(board.dispose);
-  const card = el('div', { className: 'fch-win-card', attrs: { role: 'dialog', 'aria-label': 'You found Ziggy' } }, [message, time, verdict, again, share, board.el]);
+  /* a static build has no server to save to: say so once, calmly, instead of offering a form that
+   * cannot work */
+  const offline = el('p', {
+    className: 'fch-win-note',
+    text: 'This copy runs without a server, so the time is not shared. Run the Node server (see Deploy in the README) for a shared top ten.',
+  });
+  const card = el('div', { className: 'fch-win-card', attrs: { role: 'dialog', 'aria-label': 'You found Ziggy' } }, [
+    message,
+    time,
+    verdict,
+    staticBuild ? offline : board.el,
+    again,
+    share,
+  ]);
   const root = el('div', { className: 'fch-win-root' }, [card]);
   root.hidden = true;
 

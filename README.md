@@ -14,9 +14,9 @@ You look down on the town at a fixed scale and pan around to find one man: strip
 hat, round glasses, blue trousers, walking stick. He is somewhere different on every visit and never
 on the opening screen. There are no hints.
 
-- **Live demo:** <https://USERNAME.github.io/festival-crowd-hunt/> (GitHub Pages — plays solo and
-  in two-player mode; the shared top ten needs the Node server described under
-  [Deploy](#deploy))
+- **Live demo:** <https://alokgupta07-tech.github.io/Festival-Crowd-Hunt/> — GitHub Pages, plays
+  solo and in two-player mode; the shared top ten needs the Node server described under
+  [Deploy](#deploy)
 - **Stack:** TypeScript (strict) · [Three.js](https://threejs.org) · [Vite](https://vite.dev) · no framework
 - **Tests:** 1,527 unit tests, a Playwright end-to-end suite, zero runtime dependencies beyond
   Three.js and Zod
@@ -92,17 +92,23 @@ Two supported targets. Both build the same `dist/`.
 
 ### GitHub Pages — the game, free, no server
 
-The workflow in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) type-checks, runs the
-unit tests and publishes the build on every push to `main`.
+Static, so nothing can fail at runtime: the page, the crowd, both game modes and the clock are all
+client-side. `scripts/deploy-pages.sh` builds with the repository name as the base path (and
+`VITE_STATIC=1`, which leaves out the leaderboard panel instead of asking for an endpoint that is
+not there), then pushes the result to the `gh-pages` branch.
 
-1. Push this repository to GitHub.
-2. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
-3. Push to `main` (or run the workflow by hand). The game appears at
-   `https://<username>.github.io/<repo>/`.
+```bash
+./scripts/deploy-pages.sh
+```
 
-Pages is static, so `/api/leaderboard` is not there: the town, both game modes, the clock and the
-win card all work, the corner top ten stays empty and saving a time reports that the leaderboard is
-unavailable. Use the second target if you want the shared leaderboard.
+One-time setup on GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a
+branch → Branch: `gh-pages` / `(root)`**. The game then lives at
+`https://<username>.github.io/<repo>/`, and every later run of the script updates it.
+
+There is also [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), the same build as an
+Actions job. It is started by hand (`workflow_dispatch`) rather than on push, because some accounts
+have Actions restricted — every job then fails at startup with no steps and no logs, which would put
+a red mark on each commit. Add a `push:` trigger back if Actions work for you.
 
 ### Render — the game *with* the shared leaderboard
 

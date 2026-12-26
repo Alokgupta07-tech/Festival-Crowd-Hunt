@@ -1,11 +1,14 @@
 name: Deploy to GitHub Pages
 
-# Builds the game and publishes `dist/` to GitHub Pages on every push to main.
+# Builds the game and publishes `dist/` to GitHub Pages.
 # Nothing secret is needed: the workflow uses the repository's own GITHUB_TOKEN.
+#
+# Started by hand on purpose. Some accounts have GitHub Actions restricted (every job fails at
+# startup, with no steps and no logs); a push-triggered workflow would then leave a red mark on each
+# commit. Use `scripts/deploy-pages.sh` instead — it needs no Actions minutes at all. If Actions do
+# run for you, add `push: branches: [main]` back to the `on:` block below.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -33,8 +36,11 @@ jobs:
           npm run typecheck
           npm test
       - name: Build
-        # a project site is served from /<repo>/, so assets need that prefix
+        # a project site is served from /<repo>/, so assets need that prefix; VITE_STATIC drops the
+        # leaderboard UI, which has no server behind it on Pages
         run: npm run build -- --base=/${{ github.event.repository.name }}/
+        env:
+          VITE_STATIC: '1'
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

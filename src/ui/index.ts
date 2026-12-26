@@ -3,6 +3,7 @@ import './hud.css';
 import type { GameApi, GameState } from '../game/api';
 import { changed, enteredStatus } from './diff';
 import { createDisposer, el, setText } from './dom';
+import { staticBuild } from './env';
 import { formatTime } from './format';
 import { createHiderCard, createPassCard, createTurnBadge } from './duoCards';
 import { createHowToPlay } from './howToPlay';
@@ -54,11 +55,13 @@ export function mountHud(root: HTMLElement, api: GameApi): HudHandle {
   const refreshClock = (): void => setText(timer, formatTime(api.getState().elapsedMs));
   const clock = window.setInterval(refreshClock, 250);
   disposer.add(() => window.clearInterval(clock));
-  const board = createBoardModel();
+  const board = createBoardModel(undefined, { offline: staticBuild });
   const side = createSideBoard(board);
   disposer.add(side.dispose);
   /* the clock with the top ten under it, in the top right corner */
   const corner = el('div', { className: 'fch-corner' }, [timer, side.el]);
+  /* a static build has no /api/leaderboard, so the corner board is left out to keep the frame clean */
+  if (staticBuild) side.el.hidden = true;
   const win = createWinCard(ctx, board);
   const howTo = createHowToPlay(ctx);
   const hider = createHiderCard(ctx);
@@ -83,7 +86,7 @@ export function mountHud(root: HTMLElement, api: GameApi): HudHandle {
     syncRootFlags(hud, prev, next);
     refreshClock();
     /* a puzzle has started: show the current top ten (the win card refreshes it again later) */
-    if (enteredStatus(prev, next, 'playing')) {
+    if (!staticBuild && enteredStatus(prev, next, 'playing')) {
       board.startRun();
       void board.refresh();
     }

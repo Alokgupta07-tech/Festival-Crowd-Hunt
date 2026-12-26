@@ -306,3 +306,13 @@
 
 .fch-win-verdict:empty { display: none; }
 .fch-win-verdict { font-weight: 500; font-size: 14px; opacity: 0.85; }
+
+/* shown instead of the save form when the build has no server behind it */
+.fch-win-note {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #FDEBE8;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.4;
+}

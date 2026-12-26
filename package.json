@@ -2,7 +2,7 @@
   "name": "festival-crowd-hunt",
   "private": true,
   "version": "0.1.0",
-  "description": "Festival Crowd Hunt — a fully code-created 3D find-the-man-in-the-crowd game: a festival town of ten thousand animated people built with Three.js, playable solo or by two players passing one device.",
+  "description": "Festival Crowd Hunt \u2014 a fully code-created 3D find-the-man-in-the-crowd game: a festival town of ten thousand animated people built with Three.js, playable solo or by two players passing one device.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "zfight": "vite-node scripts/zfight.ts"
+    "zfight": "vite-node scripts/zfight.ts",
+    "deploy:pages": "bash scripts/deploy-pages.sh"
   },
   "dependencies": {
     "three": "^0.187.0",
