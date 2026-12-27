@@ -134,7 +134,7 @@ async function start() {
           board.append(li);
         }
         if (!p.leaders.length) board.textContent = 'No matches recorded yet.';
-        status('Drag to rotate. Solo rehearsal teaches movement and cover.');
+        status('Drag or use arrow keys to rotate. Solo rehearsal teaches movement and cover.');
       });
       client.on('notice', (msg) => {
         pending(false);
@@ -251,13 +251,12 @@ async function start() {
   };
   el('run').onlostpointercapture = () => keys.delete('ShiftLeft');
   window.onkeydown = (e) => {
-    if (!playing || e.repeat) return;
+    if (!playing) return;
+    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    if (e.repeat) return;
     keys.add(e.code);
     if (e.code === 'KeyB') actions.blend = true;
-    if (e.code === 'Space') {
-      e.preventDefault();
-      actions.jump = true;
-    }
+    if (e.code === 'Space') actions.jump = true;
     if (e.code === 'KeyF') actions.tag = true;
   };
   window.onkeyup = (e) => keys.delete(e.code);
@@ -265,6 +264,9 @@ async function start() {
   setInterval(() => {
     if (!playing) return;
     const axis = (plus: string, minus: string) => Number(keys.has(plus)) - Number(keys.has(minus));
+    const turn = axis('ArrowRight', 'ArrowLeft');
+    const tilt = axis('ArrowDown', 'ArrowUp');
+    if (turn || tilt) scene.rotate((300 * turn) / hz, (200 * tilt) / hz);
     const x = axis('KeyD', 'KeyA') + stickX,
       z = axis('KeyS', 'KeyW') + stickY;
     const k = Math.max(1, Math.hypot(x, z)),

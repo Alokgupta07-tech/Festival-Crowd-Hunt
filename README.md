@@ -1,10 +1,12 @@
 # Masquerade Royale • The Last Guest
 
+**[Play Masquerade Royale on Render](https://festival-crowd-hunt.onrender.com/)** · [Classic](https://festival-crowd-hunt.onrender.com/index.html) · [Online hub](https://festival-crowd-hunt.onrender.com/mp.html)
+
 Development milestone for the original Festival Crowd Hunt repository. The online build adds a third-person stealth duel and rehearsal. The game uses a development walking rig, procedural plaza and temporary guests by default. See [status and test evidence](docs/TEST_REPORT.md) and [remaining stages](docs/DEVELOPMENT_ROADMAP.md).
 
 Run `npm ci && npm run build:online && npm run start:online` with Node 22.14 or 24. Open http://localhost:8080/ in separate browser profiles for two identities. For Vite development use /royale.html. See [deployment](docs/DEPLOYMENT.md) for account configuration.
 
-Choose a jacket and trousers. Walk with WASD, drag to turn, hold Shift to sprint and press Space to jump. Stop beside a visitor and press B to follow for up to eight seconds. Move to leave cover. Tag an exposed rival with F within 2.5 metres or accumulate the most cover over 90 seconds. Rehearsals and interrupted duels do not count.
+Choose a jacket and trousers. Walk with WASD, drag or use the arrow keys to look around, hold Shift to sprint and press Space to jump. Stop beside a visitor and press B to follow for up to eight seconds. Move to leave cover. Tag an exposed rival with F within 2.5 metres or accumulate the most cover over 90 seconds. Rehearsals and interrupted duels do not count.
 
 ## Classic mode
 
@@ -26,9 +28,7 @@ You look down on the town at a fixed scale and pan around to find one man: strip
 hat, round glasses, blue trousers, walking stick. He is somewhere different on every visit and never
 on the opening screen. There are no hints.
 
-- **Live demo:** <https://alokgupta07-tech.github.io/Festival-Crowd-Hunt/> — GitHub Pages, plays
-  solo and in two-player mode; the shared top ten needs the Node server described under
-  [Deploy](#deploy)
+- [Play Classic on Render](https://festival-crowd-hunt.onrender.com/index.html)
 - **Stack:** TypeScript (strict) · [Three.js](https://threejs.org) · [Vite](https://vite.dev) · no framework
 - **Tests:** 1,527 unit tests, a Playwright end-to-end suite, zero runtime dependencies beyond
   Three.js and Zod
