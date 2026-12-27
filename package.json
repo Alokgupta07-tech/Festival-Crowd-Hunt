@@ -17,9 +17,15 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "zfight": "vite-node scripts/zfight.ts",
-    "deploy:pages": "bash scripts/deploy-pages.sh"
+    "deploy:pages": "bash scripts/deploy-pages.sh",
+    "start:online": "node --experimental-strip-types server/mp/standalone.ts",
+    "mp:server": "vite-node server/mp/standalone.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "jose": "^6.3.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "three": "^0.187.0",
     "zod": "^4.6.7"
   },

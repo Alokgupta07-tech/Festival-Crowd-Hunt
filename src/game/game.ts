@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { type Rng, createRng, hashString } from '../core/rng';
+import type { Look } from '../crowd/look';
 import { Cat, Pattern } from '../crowd/skeleton';
 import type { PersonRecord } from '../crowd/stores';
 import type { Engine, QualityName } from '../render/engine';
@@ -30,6 +31,8 @@ import { type Rect, VIEW_ELEVATION, type ViewSpec, basePpm, clampView, projectPo
 const BONUS_DEFAULT = 5;
 /** ceilings for the finder's "extras to find" choice */
 const BONUS_MAX = 16;
+/** how long the hider's spot search may spend measuring visibility on a slow device */
+const HIDE_TIME_BUDGET_MS = 9_000;
 /** hiding spots measured with the GPU per hider press (bounded so the press stays instant) */
 const HIDE_SHORTLIST = 22;
 /** relaxed visibility floor for a deliberately sneaky hiding spot */
@@ -151,6 +154,10 @@ export class Game implements GameApi {
   private spotTotals: { total: number; byArea: Map<string, number> } = { total: 0, byArea: new Map() };
   /** the how-to-play card is up: the clock waits and the town cannot be moved or clicked */
   private waiting = false;
+  /** online: the seeker reports clicks to the server instead of judging them here */
+  private onlineSearch = false;
+  /** online: called with the person index the seeker clicked */
+  onOnlineClaim: ((person: number) => void) | null = null;
   /** HUD rectangles in CSS px (kept for layout-aware features; the hero is found by panning) */
   hudBlocks: () => readonly Rect[] = () => [];
 
@@ -487,6 +494,7 @@ export class Game implements GameApi {
     const centred = (c: HeroCandidate): ViewSpec =>
       clampView({ x: c.x, z: c.z, azimuth: this.azimuth, elevation: VIEW_ELEVATION, ppm: basePpm(width, height) }, width, height);
     let tried = 0;
+    const deadline = performance.now() + HIDE_TIME_BUDGET_MS;
     for (const c of shortlist) {
       tried++;
       const heading = this.azimuth + rng.range(-0.85, 0.85);
@@ -509,6 +517,9 @@ export class Game implements GameApi {
         fallback = scored;
       }
       if (tried % 3 === 0) await yieldTask();
+      /* a weak GPU can need a second per measurement: once there is a usable answer, stop rather
+       * than let the hiding phase time out around the player (online rounds are on a server clock) */
+      if ((best !== null || fallback !== null) && performance.now() > deadline) break;
     }
     const pick = best ?? fallback;
     if (!pick) throw new Error(`No visible hiding spot found in ${area} for this seed`);
@@ -522,6 +533,65 @@ export class Game implements GameApi {
       marker: null,
       lastClick: null,
     });
+  }
+
+  /* ---------------------------------------------------- online (server matches) */
+
+  /**
+   * Online hiding: run the same verified-spot search the pass-and-play hider uses, and report the
+   * crowd slot the avatar took over — that index is the only thing the other player ever receives.
+   */
+  async hideForOnline(area: HideArea, style: HideStyle, seedText: string): Promise<{ person: number; district: string } | null> {
+    const town = this.town;
+    if (!town) return null;
+    this.set({ hideArea: area, hideStyle: style, seed: seedText });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await this.hide();
+      const person = town.steppedOutPerson;
+      if (person !== null) return { person, district: town.hero.spot.district };
+    }
+    return null;
+  }
+
+  /**
+   * Online seeking: dress a crowd slot in the opponent's outfit inside *this* client's town, then
+   * open on a busy crop that keeps them off screen. Clicks become claims for the server to judge.
+   */
+  beginOnlineSearch(person: number, look: Look, seedText: string): void {
+    const town = this.town;
+    if (!town) return;
+    town.dressPerson(person, look);
+    const pose = town.personPose(person);
+    const rng = createRng(hashString(`${seedText}|online|${person}`));
+    this.view = this.pickOpeningView(pose, rng);
+    this.engine.rig.setView(this.view, true);
+    this.onlineSearch = true;
+    this.set({ status: 'playing', seed: seedText, lastClick: null, hintText: null });
+  }
+
+  /** Back to the social hub: clicks stop being claims. */
+  endOnlineSearch(): void {
+    this.onlineSearch = false;
+    if (this.onlineClaimSerial > 0) this.set({ lastClick: null });
+  }
+
+  private onlineClaimSerial = 0;
+
+  private onlineClick(x: number, y: number): void {
+    const town = this.town;
+    if (!town) return;
+    const serial = ++this.onlineClaimSerial;
+    this.engine
+      .pickAsync(x, y, (render) => {
+        town.setPickMode(true);
+        render();
+        town.setPickMode(false);
+      })
+      .then((id) => {
+        if (serial !== this.onlineClaimSerial) return;
+        this.onOnlineClaim?.(Math.max(0, id - 1));
+      })
+      .catch(() => undefined);
   }
 
   /* ---------------------------------------------------------------- GameApi */
@@ -733,6 +803,10 @@ export class Game implements GameApi {
   }
 
   private click(x: number, y: number): void {
+    if (this.onlineSearch) {
+      this.onlineClick(x, y);
+      return;
+    }
     if (this.waiting) return;
     const town = this.town;
     if (!town || this.state.status !== 'playing') return;

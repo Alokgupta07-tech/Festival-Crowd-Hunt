@@ -1,11 +1,18 @@
-# Render blueprint: the full game *with* the shared leaderboard.
+# Render blueprint: the whole game, online.
 #
 #   Render dashboard → New → Blueprint → pick this repository → Apply.
 #
-# What it runs: the production build (`dist/`) served by Vite's preview server, which also answers
-# GET/POST /api/leaderboard. Free instances sleep after 15 minutes idle (first visit takes ~30 s to
-# wake) and their disk is wiped on every deploy, so saved times start over; attach a persistent disk
-# and point HUNT_BOARD_FILE at it to keep them.
+# What it runs: `node --experimental-strip-types server/mp/standalone.ts`, one process serving
+#   * the built site (dist/index.html — the offline game, and dist/mp.html — the online hub),
+#   * the Socket.IO match server on /mp-socket,
+#   * GET /api/mp/config, POST /api/mp/guest,
+#   * the shared times board on /api/leaderboard.
+# Everything on one origin, so the Content-Security-Policy stays `connect-src 'self'`.
+#
+# Free instances sleep after 15 minutes idle (the first visit takes ~30 s to wake) and their disk is
+# wiped on every deploy. Matches in progress do not survive a restart (rooms are in memory); profiles
+# survive only on a persistent disk or in Supabase. Point MP_DATA_FILE at a mounted disk, or set the
+# three SUPABASE_* variables, to keep progress.
 services:
   - type: web
     name: festival-crowd-hunt
@@ -13,8 +20,8 @@ services:
     plan: free
     region: frankfurt
     buildCommand: npm ci && npm run build
-    startCommand: npm start
-    healthCheckPath: /
+    startCommand: npm run start:online
+    healthCheckPath: /healthz
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
@@ -22,6 +29,24 @@ services:
       # bind to every interface so Render's proxy can reach the server
       - key: HUNT_HOST
         value: 0.0.0.0
+      - key: HOST
+        value: 0.0.0.0
       - key: HUNT_BOARD_FILE
         value: data/times.json
-      # Render sets PORT itself; `npm start` binds the preview server to it
+      # guests can play without an account; set to 0 to require Google sign-in
+      - key: MP_ALLOW_GUESTS
+        value: '1'
+      # signs guest sessions; set a long random string in the dashboard so guests survive a restart
+      - key: MP_SECRET
+        generateValue: true
+      # profiles + match history; mount a disk here to keep them across deploys
+      - key: MP_DATA_FILE
+        value: data/multiplayer.json
+      # Optional: Google sign-in. Set these in the dashboard (never in the repository).
+      # - key: SUPABASE_URL
+      #   sync: false
+      # - key: SUPABASE_ANON_KEY
+      #   sync: false
+      # - key: SUPABASE_SERVICE_ROLE_KEY
+      #   sync: false
+      # Render sets PORT itself; the standalone server binds to it

@@ -2,6 +2,7 @@ import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import { FileStore } from './server/leaderboard/fileStore.ts';
 import { leaderboardApi } from './server/leaderboard/localApi.ts';
+import { multiplayer } from './server/mp/plugin.ts';
 import { MemoryStore, type ScoreStore } from './server/leaderboard/store.ts';
 
 /**
@@ -35,8 +36,14 @@ const CONTENT_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+/* Google sign-in talks to Supabase directly, so its origin has to be allowed when it is configured */
+const SUPABASE_ORIGIN = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).origin : null;
+const CONNECT_SRC = ["'self'", SUPABASE_ORIGIN].filter(Boolean).join(' ');
+const CONTENT_POLICY_ONLINE = CONTENT_POLICY.replace("connect-src 'self'", `connect-src ${CONNECT_SRC}`) +
+  (SUPABASE_ORIGIN ? ` ${SUPABASE_ORIGIN}` : '');
+
 const HEADERS = {
-  'content-security-policy': CONTENT_POLICY,
+  'content-security-policy': CONTENT_POLICY_ONLINE,
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'no-referrer',
@@ -52,9 +59,26 @@ function scoreStore(): ScoreStore {
   return chosen === IN_MEMORY ? new MemoryStore() : new FileStore(path.resolve(import.meta.dirname, DATA_FOLDER, chosen));
 }
 
+/**
+ * The published static build (VITE_STATIC=1) stays a single page: GitHub Pages has no server, so
+ * mp.html is not built at all and nothing on the site links to it.
+ */
+const STATIC_ONLY = process.env.VITE_STATIC === '1';
+
 export default defineConfig({
-  plugins: [leaderboardApi({ store: scoreStore(), onError: toTerminal })],
-  build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
+  plugins: [leaderboardApi({ store: scoreStore(), onError: toTerminal }), multiplayer()],
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 2000,
+    rollupOptions: STATIC_ONLY
+      ? { input: { main: path.resolve(import.meta.dirname, 'index.html') } }
+      : {
+          input: {
+            main: path.resolve(import.meta.dirname, 'index.html'),
+            mp: path.resolve(import.meta.dirname, 'mp.html'),
+          },
+        },
+  },
   /* cors: false = no other origin, not even another local server, is told it may read a response */
   server: { host: HOST, hmr: false, cors: false, headers: HEADERS, allowedHosts: ALLOWED_HOSTS },
   preview: { host: HOST, cors: false, headers: HEADERS, allowedHosts: ALLOWED_HOSTS },

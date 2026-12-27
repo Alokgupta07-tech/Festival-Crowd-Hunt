@@ -39,8 +39,10 @@ npm run preview
 
 and open <http://127.0.0.1:5181>.
 
-Nothing is sent anywhere. The game makes no request to any other machine, and it has no accounts,
+The offline game sends nothing anywhere: no request leaves your machine, and there are no accounts,
 analytics or advertising. The one link that leaves is **Share on X**, and only when you click it.
+Online play is a separate page (`/mp.html`) that has to be served by the game server — see
+[Online play](#online-play-hide-and-seek-against-another-person).
 
 ## Play
 
@@ -85,6 +87,89 @@ district and the disguise either way, and **Play again** starts a fresh hiding r
 ![Player 1 choosing an outfit, a district and a hiding style](docs/two-players.png)
 
 Two-player rounds are pass & play on one device: there is no networking and no server state.
+
+## Online play: hide and seek against another person
+
+`/mp.html` is the same town, played live. One player hides, one searches, roles swap for round two,
+and the server — not the browser — owns the clock, the verdicts, the coins and the XP.
+
+```bash
+npm install
+npm run dev            # http://localhost:5180  (solo)   /mp.html  (online)
+```
+
+Open `/mp.html?name=Ana` in one tab and `/mp.html?name=Ben` in another, press **Quick match** in
+both, ready up, and one of you picks a hiding style. Both tabs build the *same* town from the same
+fixed seed (`festival-online-v1`), so the crowd slot the hider took over is the same person in both
+windows.
+
+With no configuration at all, players are **guests**: real profiles with coins, a wardrobe, levels
+and ranks, stored in `data/multiplayer.json` on the server. Guests are per-browser and per-server —
+configure Google sign-in below to keep progress across devices.
+
+### What is in it
+
+| Area | What it does |
+| --- | --- |
+| **Matchmaking** | Quick match pairs the two closest ratings in the queue (widening while you wait); private rooms get a five-character code to share. Both players press ready, then the server starts the round for both. |
+| **The round** | The hider picks a style — *in the thick of it*, *at the edge*, *out in the open* — and the game runs the offline game's own verified-spot search (supported ground, in company, visible on screen) to place their character in the crowd. The seeker receives only a **crowd slot index** plus the outfit; a wrong tap costs three seconds, three taps and the clock can be extended by up to thirty seconds. |
+| **After the round** | Roles swap, the fastest find breaks a tie, and the server pays coins and XP for participation, rounds won, the win and a speed bonus. |
+| **Social hub** | WASD / arrows / thumb stick, shift to run, space to jump, emotes from the wardrobe, chat with speech bubbles, nameplates with level and rank, and the other player in the room walking around beside you. |
+| **Avatar studio** | Skin, hair, hat and hat colour, glasses, shirt and second colour, seven shirt patterns, trousers, shoes, sleeves and legs, four presets. Saved on the server and used in the hub *and* as your hiding outfit — the same character everywhere. |
+| **Shop, coins, goals** | 42 items across nine slots with rarities and previews. Purchases, equips, goal payouts and match rewards are all written server-side; the browser only ever sends intent. |
+| **Leaderboard / friends** | The board is the server's own win table. Friends shows the players you have actually shared a match with on this server, and whether they are online right now. |
+| **Settings** | Render quality (low / medium / high / auto), reduced motion, sign out. |
+| **Solo and pass & play** | Untouched. `index.html` is still the offline game, and the published GitHub Pages build contains only that. |
+
+### How it works
+
+- **One contract for both sides.** `shared/mp.ts` holds the Zod schemas and TypeScript types for
+  every message. The server validates each payload before acting on it, so a malformed or hostile
+  message is rejected instead of being half-applied.
+- **The server decides everything that is worth anything.** Phase timers, whose turn it is, whether
+  a claim was the right person, the winner, the coins, the level. `server/mp/match.ts` is that state
+  machine; `server/mp/store.ts` is the only thing that writes a profile.
+- **The town is never sent over the wire.** Both clients generate it; the server relays a slot index.
+  Before a match starts, each client reports the size of the town it built (`world:info`) and the
+  server refuses to start if they disagree.
+- **Reconnecting works.** The socket carries its token, a returning player is recognised by their
+  profile, and an unfinished room is handed back to them (`match:resume`).
+- **Rooms live in memory.** That is the one piece of state a restart loses. Profiles, coins and match
+  history are written to disk (or Supabase) as they change.
+
+### Accounts: Google sign-in through Supabase (optional)
+
+1. Create a Supabase project, then run `supabase/migrations/0001_multiplayer.sql` (SQL editor, or
+   `supabase db push`). It creates the seventeen tables, the `public_profiles` view, row-level
+   security on everything, and the four `security definer` functions that move money atomically.
+2. Authentication → Providers → enable **Google**, and add your site's URL to the redirect allow
+   list (`http://localhost:5180/**` while developing).
+3. Copy the project URL and the **anon** key into your environment. Put the **service-role** key
+   there too — it belongs on the server only, never in a browser build:
+
+```bash
+SUPABASE_URL=https://xxxx.supabase.co
+SUPABASE_ANON_KEY=eyJ...
+SUPABASE_SERVICE_ROLE_KEY=eyJ...
+```
+
+With those set, `/mp.html` offers **Continue with Google**. Without them, guests play instead. To
+require accounts on a server, set `MP_ALLOW_GUESTS=0`. Every variable is documented in
+[`.env.example`](.env.example).
+
+### Deploy the online server
+
+GitHub Pages cannot host it — there is no server there, which is why the Pages build is the offline
+game (see above). The server needs a Node host:
+
+```bash
+npm run build            # dist/index.html + dist/mp.html
+npm run start:online     # one process: static files, /mp-socket, /api/mp/*, /api/leaderboard
+```
+
+`render.yaml` is a ready Render blueprint for exactly that (health check on `/healthz`). On a free
+instance, rooms and the JSON profile file are lost on restart: attach a disk for `MP_DATA_FILE`, or
+use Supabase, to keep progress.
 
 ## Deploy
 
@@ -169,15 +254,33 @@ The game is built to be run on the machine you play it on, and the defaults refl
   same way every time it is read.
 - **The page loads only its own files.** A content security policy forbids outside scripts, frames
   and requests (`vite.config.ts`).
-- **No secrets.** The project has no API keys, tokens or accounts, and needs none.
+- **No secrets in the offline build.** The offline game has no API keys, tokens or accounts, and
+  needs none. Online play is the only part that can hold a secret, and it keeps it on the server:
+  the Supabase **service-role** key is read by `server/mp` and never sent to a browser, which only
+  ever sees the public **anon** key.
+- **Online: the server is the referee.** Every message from a browser is validated against the Zod
+  schema in `shared/mp.ts` before it is used. Coins, XP, inventory and match results are written only
+  by the server (`server/mp/store.ts`); the SQL that does the money movements is `security definer`
+  and revoked from `anon`/`authenticated`, so a client that talks to PostgREST directly still cannot
+  mint anything. Row-level security is on for all seventeen tables, and other players are only ever
+  readable through `public_profiles`, which has no email and no wallet.
+- **Online: no personal data beyond a name.** A profile holds a username, an outfit, and counters.
+  The email from Google is stored for the account owner's row only and is never included in the card
+  another player receives (`toCard` in `shared/mp.ts`), never in chat, and never in a match result.
 - **Sharing gives nothing away.** The Share on X text holds your time and nothing else. A link to
   the game is only added when the game is on a public address, never for this machine or a home
   network.
 
 If you change `HOST` in `vite.config.ts` or put the game on a public server, you are outside what
-this setup was designed for. The rate limits assume one trusted machine, the leaderboard has no
-moderation tools, and you would need to serve the page over HTTPS and decide who may save times.
+this offline setup was designed for. The rate limits assume one trusted machine, the leaderboard has
+no moderation tools, and you would need to serve the page over HTTPS and decide who may save times.
 The developer switches turn themselves off on any host that is not local.
+
+Online play is the part meant for a public server, and it has its own protections: a signed session
+per socket (Supabase JWT verified against the project's keys, or a server-minted guest token), a chat
+rate limit of six messages per ten seconds, one emote per 1.2 s, guest sessions capped per IP, and a
+1 KB cap on any JSON body it accepts. There is no moderation queue — reports are recorded in the
+`reports` table for the operator to look at, and nothing is actioned automatically.
 
 Found a security problem? Please open an issue, or contact the maintainer privately if it should
 not be public yet.
@@ -192,7 +295,14 @@ npm run typecheck
 ```
 
 The gameplay tests start their own server on port 5182 with an in-memory leaderboard, so they never
-add test names to your saved times.
+add test names to your saved times. Online play is tested twice: `tests/unit/mp-match.test.ts` drives
+two real socket clients through matchmaking, hiding, a wrong click, a right click, a timeout, a
+forfeit and the payouts; `tests/e2e/multiplayer.spec.ts` does the same with a real browser against a
+real server. Both need no network access and no Supabase project.
+
+Software WebGL builds the town in about two minutes, so the online end-to-end test is slow by
+nature; it is one browser page plus one socket client, not two browsers, exactly so it stays
+runnable on a modest machine.
 
 Developer switches in the address work on localhost only: `?dev` installs inspection hooks on
 `window.__ziggy`, `?seed=anything` reproduces a scene, `?quality=low|medium|high` pins the render
@@ -237,6 +347,16 @@ TypeScript (strict), [Three.js](https://threejs.org) and [Vite](https://vite.dev
   the id buffer and he stands on supported ground among other people.
 
 ## Known limitations
+
+- **Online play trusts the client's rendering, not its honesty.** The seeker's browser has to know
+  which crowd slot to draw, so a modified client can read the answer out of its own memory (this is
+  the same in every browser hide-and-seek game). Everything *submitted* is checked: fake finds,
+  invented coins, out-of-turn hides and fabricated results are all refused by the server.
+- **The online camera is isometric.** The renderer has one orthographic camera, so "third person" in
+  the social hub means the camera rides with your character; there is no over-the-shoulder
+  perspective mode.
+- **Voice chat is not implemented.** Chat, quick emotes and speech bubbles are; the protocol has room
+  for an audio channel without touching the match logic.
 
 - The HUD is intentionally minimal: there are no on-screen pause, reduced-motion or quality
   controls. Pause and reduced motion are implemented and tested through the game API. The game

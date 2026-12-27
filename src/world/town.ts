@@ -40,6 +40,19 @@ export interface Hero {
   readonly spot: TargetSpot;
 }
 
+/** A partial update to one person record (see Town.posePerson). */
+export interface PosePatch {
+  readonly x?: number;
+  readonly y?: number;
+  readonly z?: number;
+  readonly heading?: number;
+  readonly phase?: number;
+  readonly scale?: number;
+  readonly motion?: number;
+  readonly clipId?: string;
+  readonly district?: DistrictId;
+}
+
 /** A place the hero could stand: an authored fair spot, or an ordinary standing person to replace. */
 export interface HeroCandidate {
   readonly x: number;
@@ -308,6 +321,83 @@ export class Town {
   /** The outfit the hero is wearing right now. */
   get currentHeroLook(): Look {
     return this.heroLook;
+  }
+
+  /* ------------------------------------------------------------------ player avatars */
+
+  /**
+   * Rewrite any person slot in place: position, heading, animation, or visibility.
+   *
+   * Used by the social hub (the local avatar walks around) and by online matches (the seeker's
+   * opponent is a crowd slot dressed in the hider's outfit). One record, one texture upload.
+   */
+  posePerson(person: number, patch: PosePatch): void {
+    const b = this.build;
+    const current = b.people.get(person);
+    let clip = current.clip;
+    let rate = current.rate;
+    if (patch.clipId !== undefined) {
+      clip = b.poses.clip(patch.clipId);
+      rate = 1 / clip.duration;
+    }
+    const next: PersonRecord = {
+      ...current,
+      x: patch.x ?? current.x,
+      y: patch.y ?? current.y,
+      z: patch.z ?? current.z,
+      heading: patch.heading ?? current.heading,
+      phase: patch.phase ?? current.phase,
+      scale: patch.scale ?? current.scale,
+      clip,
+      rate,
+      motion: patch.motion ?? (patch.clipId !== undefined ? -1 : current.motion),
+    };
+    b.people.update(person, next);
+    if (patch.district) b.personDistrict[person] = patch.district;
+    this.cullDirty = true;
+  }
+
+  /** The crowd slot the hero displaced (online: the slot the seeker has to click), if any. */
+  get steppedOutPerson(): number | null {
+    return this.steppedOut ? this.steppedOut.index : null;
+  }
+
+  /** How many person records the town holds right now. */
+  get personCount(): number {
+    return this.build.people.all().length;
+  }
+
+  /** Where a person slot currently stands. Deterministic, so both clients agree on a slot. */
+  personPose(person: number): { readonly x: number; readonly y: number; readonly z: number; readonly heading: number } {
+    const p = this.build.people.get(person);
+    return { x: p.x, y: p.y, z: p.z, heading: p.heading };
+  }
+
+  /**
+   * Dress a crowd slot in a player's outfit, standing still. Both clients do this for the same slot
+   * from the same vault-and-seed town, so the seeker sees exactly the person the hider chose.
+   */
+  dressPerson(person: number, look: Look, clipId = 'stand.stick'): void {
+    const b = this.build;
+    const p = b.people.get(person);
+    const clip = b.poses.clip(clipId);
+    b.people.update(
+      person,
+      lookToRecord(look, { x: p.x, y: p.y, z: p.z, heading: p.heading, motion: -1, clip, rate: 1 / clip.duration, phase: p.phase, roaming: true }, b.palette),
+    );
+    this.cullDirty = true;
+  }
+
+  /** Add a new person slot for a remote player's avatar; returns its index. */
+  addActor(look: Look, pose: { readonly x: number; readonly y: number; readonly z: number; readonly heading: number }, clipId: string, district: DistrictId): number {
+    const b = this.build;
+    const clip = b.poses.clip(clipId);
+    const person = b.people.add(
+      lookToRecord(look, { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading, motion: -1, clip, rate: 1 / clip.duration, phase: 0.37, roaming: true }, b.palette),
+    );
+    b.personDistrict[person] = district;
+    this.cullDirty = true;
+    return person;
   }
 
   private heroSpot(seed: number): { spot: TargetSpot; phase: number } {
