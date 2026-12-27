@@ -255,5 +255,47 @@ footer {
   color: var(--gold);
   vertical-align: middle;
 }
-#bearing { margin-top: 3px; }
-#tag[hidden] { display: none; }
+#bearing {
+  margin-top: 3px;
+}
+#tag[hidden] {
+  display: none;
+}
+.looks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.looks label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--gold);
+}
+.looks select {
+  width: 100%;
+  min-width: 0;
+  color: #fff8e8;
+}
+#studio {
+  width: min(355px, 87vw);
+}
+#studio h2 {
+  margin: 12px 0;
+}
+#portrait {
+  position: fixed;
+  right: 5vw;
+  bottom: 6vh;
+  font-size: 13px;
+  background: #191822db;
+  padding: 9px 14px;
+}
+@media (max-width: 740px) {
+  #portrait {
+    bottom: auto;
+    top: 26svh;
+    right: 3vw;
+  }
+}

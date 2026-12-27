@@ -53,3 +53,13 @@ it('guides a distant player without granting cover or choosing an occupied guest
   expect(nearby(target, 12, 97)).toBe(id);
   expect(nearby(target, 12, 97, id)).not.toBe(id);
 });
+
+it('validates new wardrobe options while accepting legacy guests', () => {
+  const legacy = { ...look, username: 'Player', practice: true };
+  const features = { face: 3, hair: 3, tone: 3, cut: 2 };
+  expect(wardrobe.safeParse(legacy).success).toBe(true);
+  expect(wardrobe.safeParse({ ...legacy, features }).success).toBe(true);
+  for (const invalid of [{ hair: -1 }, { face: 4 }, { tone: 0.1 }, { cut: 3 }, { xp: 1 }]) {
+    expect(wardrobe.safeParse({ ...legacy, features: { ...features, ...invalid } }).success).toBe(false);
+  }
+});

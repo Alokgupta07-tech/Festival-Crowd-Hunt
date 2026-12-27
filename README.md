@@ -2,11 +2,11 @@
 
 **[Play Masquerade Royale on Render](https://festival-crowd-hunt.onrender.com/)** · [Classic](https://festival-crowd-hunt.onrender.com/index.html) · [Online hub](https://festival-crowd-hunt.onrender.com/mp.html)
 
-Development milestone for the original Festival Crowd Hunt repository. The online build adds a third-person stealth duel and rehearsal. The game uses a development walking rig, procedural plaza and temporary guests by default. See [status and test evidence](docs/TEST_REPORT.md) and [remaining stages](docs/DEVELOPMENT_ROADMAP.md).
+Development milestone for the original Festival Crowd Hunt repository. The online build adds a third-person stealth duel and rehearsal. The game uses a custom 13-bone character rig, procedural plaza and temporary guests by default. See [status and test evidence](docs/TEST_REPORT.md) and [remaining stages](docs/DEVELOPMENT_ROADMAP.md).
 
 Run `npm ci && npm run build:online && npm run start:online` with Node 22.14 or 24. Open http://localhost:8080/ in separate browser profiles for two identities. For Vite development use /royale.html. See [deployment](docs/DEPLOYMENT.md) for account configuration.
 
-Choose a jacket and trousers. Walk with WASD, drag or use the arrow keys to look around, hold Shift to sprint and press Space to jump. Stop beside a visitor and press B to follow for up to eight seconds. Move to leave cover. Tag an exposed rival with F within 2.5 metres or accumulate the most cover over 90 seconds. Rehearsals and interrupted duels do not count.
+Choose a face, skin tone, hairstyle, outfit and colours. Use Face view to inspect the mask or drag to rotate. Joining a rehearsal or duel saves the outfit to the current profile. Walk with WASD, drag or use the arrow keys to look around, hold Shift to sprint and press Space to jump. Stop beside a visitor and press B to follow for up to eight seconds. Move to leave cover. Tag an exposed rival with F within 2.5 metres or accumulate the most cover over 90 seconds. Rehearsals and interrupted duels do not count.
 
 ## Classic mode
 

@@ -128,6 +128,7 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
         username: p.username,
         shirt: p.avatar.shirt,
         pants: p.avatar.pants,
+        features: p.avatar.royale,
         wins: p.wins,
         matches: p.matches,
         xp: p.xp,
@@ -158,12 +159,12 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
         );
       s.busy = true;
       try {
-        const { username, shirt, pants, practice } = data.data;
+        const { username, shirt, pants, practice, features } = data.data;
         const user = await store.setUsername(id, username);
         if ('error' in user) return socket.emit('notice', 'That username is unavailable.');
-        await store.setAvatar(id, { ...user.avatar, shirt, pants });
+        await store.setAvatar(id, { ...user.avatar, shirt, pants, royale: features ?? user.avatar.royale });
         if (!socket.connected) return;
-        s.body = spawn(!practice && waiting ? 1 : 0, { shirt, pants });
+        s.body = spawn(!practice && waiting ? 1 : 0, { shirt, pants, features: features ?? user.avatar.royale });
         s.keys = { ...idle };
         if (!practice && !waiting) {
           waiting = s;

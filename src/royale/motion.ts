@@ -5,9 +5,9 @@ export function turnTowards(from: number, to: number, dt: number) {
   return from + T.MathUtils.clamp(delta, -dt * 12, dt * 12);
 }
 
-// The source GLB is Z-up. Express each joint's bend in upright character
+// The rig is Y-up. Express each joint's bend in upright character
 // coordinates, then convert it to the parent's bind space once at setup.
-export function playerMotion(mesh: T.SkinnedMesh) {
+export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
   function joint(name: string) {
     const bone = mesh.skeleton.getBoneByName(name)!;
     const rest = bone.quaternion.clone();
@@ -20,26 +20,30 @@ export function playerMotion(mesh: T.SkinnedMesh) {
       bone.quaternion.copy(inverse).multiply(q).multiply(basis).multiply(rest);
     };
   }
-  const torso = joint('Skeleton_torso_joint_2');
-  const head = joint('Skeleton_neck_joint_1');
+  const torso = joint('Chest');
+  const head = joint('Head');
   const limbs = ['L', 'R'].map((side, i) => ({
     sign: i ? -1 : 1,
-    hip: joint('leg_joint_' + side + '_1'),
-    knee: joint('leg_joint_' + side + '_2'),
-    foot: joint('leg_joint_' + side + '_3'),
-    shoulder: joint(i ? 'Skeleton_arm_joint_R' : 'Skeleton_arm_joint_L__4_'),
-    elbow: joint(i ? 'Skeleton_arm_joint_R__2_' : 'Skeleton_arm_joint_L__3_'),
+    hip: joint('Hip' + side),
+    knee: joint('Knee' + side),
+    foot: joint('Ankle' + side),
+    shoulder: joint('Shoulder' + side),
+    elbow: joint('Elbow' + side),
   }));
   // Probe the soles after skinning so the planted foot stays on the plaza
   // through changes in stride length, knee flexion and landing compression.
   const positions = mesh.geometry.getAttribute('position');
   const soles: number[] = [];
   for (let i = 0; i < positions.count; i++) {
-    if (positions.getZ(i) < 0.025) soles.push(i);
+    if (positions.getY(i) < 0.025) soles.push(i);
   }
   const point = new T.Vector3();
 
-  let phase = 0, pace = 0, flight = 0, impact = 0, airborne = false;
+  let phase = 0,
+    pace = 0,
+    flight = 0,
+    impact = 0,
+    airborne = false;
   return (speed: number, height: number, dt: number, time: number) => {
     pace = T.MathUtils.damp(pace, speed, 14, dt);
     const stride = Math.min(1, pace / 2.55);
@@ -49,7 +53,8 @@ export function playerMotion(mesh: T.SkinnedMesh) {
     else impact *= Math.exp(-11 * dt);
     airborne = up;
     flight = T.MathUtils.damp(flight, up ? 1 : 0, 18, dt);
-    phase += dt * Math.PI * 2 * pace / (2.04 + run * 1.06) * (1 - flight);
+    phase += ((dt * Math.PI * 2 * pace) / (2.04 + run * 1.06)) * (1 - flight);
+    if (crowd) phase = time * Math.PI * 1.7;
     const gait = stride * (1 - flight);
     const breath = Math.sin(time * 2.1) * (1 - stride);
     const swing = Math.cos(phase) * gait;
@@ -64,10 +69,14 @@ export function playerMotion(mesh: T.SkinnedMesh) {
       limb.hip(thigh);
       limb.knee(bend);
       limb.foot(-0.76 * (thigh + bend) + 0.24 * lift);
-      limb.shoulder(s * (swing * (0.38 + 0.28 * run) + flight * 0.43) - lean,
-        0, -s * (0.98 - flight * 0.38 - breath * 0.012));
+      limb.shoulder(
+        s * (swing * (0.38 + 0.28 * run) + flight * 0.43) - lean,
+        0,
+        -s * (0.015 - flight * 0.38 - breath * 0.012),
+      );
       limb.elbow(-0.1 - 0.74 * run - 0.23 * flight - 0.12 * stride);
     }
+    if (crowd) return -0.018 * swing * swing;
     mesh.skeleton.bones[0].updateWorldMatrix(true, true);
     mesh.updateWorldMatrix(true, false);
     mesh.updateMatrixWorld(true);

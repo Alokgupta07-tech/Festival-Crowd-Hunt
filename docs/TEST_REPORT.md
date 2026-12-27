@@ -14,4 +14,4 @@ Node 24.22.3 and npm ci from the existing lockfile. The original online producti
 
 ## Player motion
 
-The motion regression loads the shipped GLB and measures deformed shoe vertices at 60 samples per second. It checks walking contact, sprint clearance, jump recovery, mask attachment and angle wrapping. Run `npm test -- tests/unit/royale-motion.test.ts`. These checks measure vertical clearance only. They do not guarantee zero sliding, accurate animation on uneven terrain or physical-device frame rates. Visitors retain their authored walking clip.
+The motion regression loads the shipped GLB and measures deformed shoe vertices at 60 samples per second. It checks walking contact, sprint clearance, jump recovery, mask attachment and angle wrapping. Run `npm test -- tests/unit/royale-motion.test.ts`. These checks measure vertical clearance only. They do not guarantee zero sliding, accurate animation on uneven terrain or physical-device frame rates. Visitors use the shared skeleton with a lighter walking cycle. The sole probes run on the player and exposed rival only.

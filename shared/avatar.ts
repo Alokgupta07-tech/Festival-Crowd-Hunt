@@ -41,7 +41,15 @@ export const PATTERN_NAMES: Readonly<Record<number, string>> = {
 const color = z.enum(COLORS);
 const option = <T extends readonly [string, ...string[]]>(list: T) => z.enum(list);
 
+export const royaleFeatures = z.object({
+  face: z.number().int().min(0).max(3),
+  hair: z.number().int().min(0).max(3),
+  cut: z.number().int().min(0).max(2),
+  tone: z.number().int().min(0).max(3),
+}).strict();
+
 export const avatarConfig = z.object({
+  royale: royaleFeatures.optional(),
   skin: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   hairTone: z.number().int().min(0).max(8),
   hairStyle: option(HAIR_STYLES),

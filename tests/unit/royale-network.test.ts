@@ -41,7 +41,8 @@ it('filters hidden transforms, validates the duel and commits exactly one result
     await wait(a, 'profile');
     const b = connect(mintGuestToken(cfg, 'Ben').token);
     await wait(b, 'profile');
-    const joinData = { shirt: 'blue', pants: 'ink', practice: false };
+    const features = { face: 3, tone: 2, hair: 1, cut: 1 };
+    const joinData = { features, shirt: 'blue', pants: 'ink', practice: false };
     a.emit('join', { ...joinData, username: 'Alice', practice: true });
     await wait(a, 'frame');
     a.emit('move', { ...idle, tag: true });
@@ -56,6 +57,7 @@ it('filters hidden transforms, validates the duel and commits exactly one result
     b.emit('join', { ...joinData, username: 'Ben' });
     const frame = (s: Socket) => wait<Frame>(s, 'frame');
     const [f, g] = await Promise.all([frame(a), frame(b)]);
+    expect(g.rival?.features).toEqual(features);
     expect(f.seed).toBe(g.seed);
     expect(f.rival?.z).toBe(g.self.z);
     a.emit('move', { ...idle, z: -100, score: 999 });
@@ -93,6 +95,7 @@ it('filters hidden transforms, validates the duel and commits exactly one result
     expect(loss.title).toBe('Defeat');
     const stored = new JsonStore(env.MP_DATA_FILE);
     expect((await stored.get(alice.identity.id))?.wins).toBe(1);
+    expect((await stored.get(alice.identity.id))?.avatar.royale).toEqual(features);
     expect(await stored.matchesPlayed(alice.identity.id)).toBe(1);
   } finally {
     sockets.forEach((s) => s.close());

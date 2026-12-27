@@ -17,6 +17,10 @@ test('two separate guests complete a duel and restore the result', async ({ brow
     await page.locator('#name').fill('Guest' + i + nonce);
     if (!i) {
       await page.selectOption('#coat', 'sage');
+      await page.click('#portrait');
+      await expect(page.locator('#portrait')).toHaveText('Full view');
+      for (const key of ['face', 'hair', 'cut', 'tone']) await page.selectOption('#' + key, { index: 2 });
+      await page.click('#portrait');
       await page.click('#practice');
       await expect(page.locator('#clock')).toContainText('Cover', { timeout: 30000 });
       await expect(page.locator('#objective')).toContainText('10s');
@@ -48,6 +52,9 @@ test('two separate guests complete a duel and restore the result', async ({ brow
   await a.reload();
   await expect(a.locator('#stats')).toContainText('1 WINS', { timeout: 45000 });
   await expect(a.locator('#coat')).toHaveValue('sage');
+  for (const key of ['face', 'hair', 'cut', 'tone']) {
+    await expect(a.locator('#' + key)).toHaveJSProperty('selectedIndex', 2);
+  }
   expect(errors).toEqual([]);
   await Promise.all(pages.map((p) => p.close()));
 });

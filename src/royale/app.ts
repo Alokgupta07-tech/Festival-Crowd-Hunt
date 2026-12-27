@@ -8,7 +8,18 @@ import {
   signOut,
   watchToken,
 } from '../mp/session';
-import { colors, duration, hz, idle, nearestGuest, visitor, blendRange, type Look, type Frame } from '../../shared/royale';
+import {
+  choices,
+  colors,
+  duration,
+  hz,
+  idle,
+  nearestGuest,
+  visitor,
+  blendRange,
+  type Look,
+  type Frame,
+} from '../../shared/royale';
 import { createScene } from './scene';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -43,11 +54,32 @@ async function start() {
     practice.disabled = busy || waiting;
     queue.textContent = waiting ? 'Cancel search' : 'Find duel';
   }
-  const look = () => ({ shirt: coat.value, pants: legs.value }) as Look;
+  const look = () =>
+    ({
+      shirt: coat.value,
+      pants: legs.value,
+      features: {
+        face: select('face').selectedIndex,
+        tone: select('tone').selectedIndex,
+        cut: select('cut').selectedIndex,
+        hair: select('hair').selectedIndex,
+      },
+    }) as Look;
+  for (const [key, options] of Object.entries(choices)) {
+    options.forEach((label) => select(key).add(new Option(label)));
+    select(key).onchange = () => scene.dress(look());
+  }
   for (const select of [coat, legs]) {
     colors.forEach((c) => select.add(new Option(c[0].toUpperCase() + c.slice(1), c)));
     select.onchange = () => scene.dress(look());
   }
+  const portrait = button('portrait');
+  portrait.onclick = () => {
+    const on = portrait.getAttribute('aria-pressed') !== 'true';
+    portrait.setAttribute('aria-pressed', String(on));
+    portrait.textContent = on ? 'Full view' : 'Face view';
+    scene.portrait(on);
+  };
   quality.value = localStorage.getItem('gala.quality') || 'Low';
   quality.onchange = () => {
     scene.setQuality(quality.selectedIndex);
@@ -113,6 +145,7 @@ async function start() {
       client.on('profile', (p) => {
         page('studio');
         name.value = p.username;
+        for (const key of Object.keys(choices)) select(key).selectedIndex = p.features?.[key] ?? 0;
         coat.value = colors.includes(p.shirt) ? p.shirt : 'coral';
         legs.value = colors.includes(p.pants) ? p.pants : 'ink';
         scene.dress(look());
@@ -173,7 +206,8 @@ async function start() {
         const covered = p.cover >= 0;
         if (rehearsing) {
           const seconds = p.score / hz;
-          el('objective').textContent = seconds >= 10 ? 'Goal reached · keep practising' : 'Goal · earn 10s in cover';
+          el('objective').textContent =
+            seconds >= 10 ? 'Goal reached · keep practising' : 'Goal · earn 10s in cover';
           (el('progress') as HTMLProgressElement).value = Math.min(10, seconds);
           el('bearing').hidden = covered || close;
           if (!covered && !close) {
@@ -202,11 +236,15 @@ async function start() {
           ' · ' +
           (r.score / hz).toFixed(1) +
           's in cover. ' +
-          (r.title === "Rehearsal ended" ? (r.score >= 10 * hz ? 'Goal reached!' : 'Try for 10s next time.') : r.saved
-            ? 'Result saved.'
-            : r.title === 'Victory' || r.title === 'Defeat' || r.title === 'Draw'
-              ? 'Result could not be saved.'
-              : '');
+          (r.title === 'Rehearsal ended'
+            ? r.score >= 10 * hz
+              ? 'Goal reached!'
+              : 'Try for 10s next time.'
+            : r.saved
+              ? 'Result saved.'
+              : r.title === 'Victory' || r.title === 'Defeat' || r.title === 'Draw'
+                ? 'Result could not be saved.'
+                : '');
       });
     } catch (e) {
       status(e instanceof Error ? e.message : 'Connection failed');

@@ -11,14 +11,13 @@ it('takes the short turn across the angle seam and limits facing speed', () => {
 });
 
 it('grounds the shipped rig through walking, sprinting and jump recovery', async () => {
-  const bytes = readFileSync('src/royale/human.glb');
+  const bytes = readFileSync('src/royale/guest.glb');
   const { scene } = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer, '');
-  const mesh = scene.getObjectByName('Cesium_Man') as SkinnedMesh;
+  const mesh = scene.getObjectByName('FestivalGuest') as SkinnedMesh;
   mesh.skeleton.pose();
   scene.updateMatrixWorld(true);
-  expect(fitMask(mesh).parent?.name).toBe('Skeleton_neck_joint_2');
+  expect(fitMask(mesh).parent?.name).toBe('Head');
   const pose = playerMotion(mesh);
-  scene.scale.setScalar(1.27);
   scene.rotation.y = 1.2;
   const positions = mesh.geometry.getAttribute('position');
   const point = new Vector3();
@@ -29,7 +28,7 @@ it('grounds the shipped rig through walking, sprinting and jump recovery', async
     scene.updateMatrixWorld(true);
     let min = Infinity;
     for (let i = 0; i < positions.count; i++) {
-      if (positions.getZ(i) < 0.09)
+      if (positions.getY(i) < 0.09)
         min = Math.min(min, mesh.localToWorld(mesh.getVertexPosition(i, point)).y);
     }
     return min;

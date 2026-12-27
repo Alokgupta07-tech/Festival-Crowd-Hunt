@@ -34,8 +34,13 @@
       <section hidden id="studio">
         <small id="stats"></small>
         <h2>Choose your look</h2>
+        <button id="portrait" class="outline" aria-pressed="false">Face view</button>
         <label>Username<input id="name" maxlength="16" autocomplete="off" /></label>
+        <div class="looks">
+        <label>Face<select id="face"></select></label><label>Skin tone<select id="tone"></select></label>
+        <label>Hair<select id="hair"></select></label><label>Outfit<select id="cut"></select></label>
         <label>Jacket<select id="coat"></select></label><label>Trousers<select id="legs"></select></label>
+        </div>
         <label
           >Graphics<select id="quality">
             <option>Low</option>

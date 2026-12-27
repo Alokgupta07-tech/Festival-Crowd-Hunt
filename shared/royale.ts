@@ -1,16 +1,24 @@
+import { royaleFeatures } from './avatar.ts';
 import { z } from 'zod';
 import { usernameSchema } from './mp.ts';
 
 export const colors = ['coral', 'blue', 'sage', 'ink', 'ivory', 'butter'] as const;
+export const choices = {
+  face: ['Oval', 'Angular', 'Round', 'Long'],
+  hair: ['Side sweep', 'High bun', 'Curls', 'Golden bob'],
+  cut: ['Tuxedo', 'Brocade coat', 'Waistcoat'],
+  tone: ['Porcelain', 'Honey', 'Bronze', 'Umber'],
+} as const;
 export const wardrobe = z
   .object({
     username: usernameSchema.refine((n) => !/^(admin|moderator|support|staff)|fuck|shit|nazi/i.test(n)),
     shirt: z.enum(colors),
     pants: z.enum(colors),
     practice: z.boolean(),
+    features: royaleFeatures.optional(),
   })
   .strict();
-export type Look = Pick<z.infer<typeof wardrobe>, 'shirt' | 'pants'>;
+export type Look = Pick<z.infer<typeof wardrobe>, 'shirt' | 'pants' | 'features'>;
 export const input = z
   .object({
     x: z.number().min(-1).max(1),
@@ -52,6 +60,12 @@ export function visitor(i: number, tick: number, seed: number) {
     x: w * Math.sin(t),
     z: h * Math.cos(t),
     yaw: Math.atan2(dir * w * Math.cos(t), -dir * h * Math.sin(t)),
+    features: {
+      face: (i * 7 + Math.floor(i / 4)) % 4,
+      hair: (i + Math.floor(i / 8)) % 4,
+      cut: Math.floor(i / 4) % 3,
+      tone: Math.floor(i / 3) % 4,
+    },
     shirt: colors[i % 6],
     pants: colors[(i * 7 + 2) % 6],
   };

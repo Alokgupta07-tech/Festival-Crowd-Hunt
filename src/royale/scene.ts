@@ -1,3 +1,4 @@
+import { hairFor } from './hair';
 import { fitMask } from './mask';
 import { playerMotion, turnTowards } from './motion';
 import * as T from 'three';
@@ -6,7 +7,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createRng } from '../core/rng';
 import { free, stalls, visitor, visitors, hz, type Frame, type Look } from '../../shared/royale';
-import model from './human.glb?url';
+import model from './guest.glb?url';
 import sky from './dusk.hdr?url';
 import cobbles from './paving.jpg';
 
@@ -214,82 +215,116 @@ export async function createScene() {
   scene.add(ground);
   plaza(scene);
   const shadowMat = new T.MeshBasicMaterial({ map: radial(false), transparent: true, depthWrite: false });
-  const suit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.61 });
-  // Use bind coordinates for crisp tailoring on the low-poly torso. Painting
-  // these narrow seams at vertices smears gold across the whole jacket.
+  const suit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
   suit.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'varying vec3 garment;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\n garment = position;');
-    shader.fragmentShader = 'varying vec3 garment;\n' + shader.fragmentShader.replace(
-      '#include <color_fragment>', `#include <color_fragment>
-      float h = garment.z;
-      float side = abs(garment.y);
-      if (h > 0.715 && h < 1.135 && side < 0.155) {
-        float lapel = abs(side - (h - 0.91) * 0.38);
-        bool front = garment.x > 0.045;
-        if (h < 0.765 || (front && h > 0.91 && lapel < 0.018))
-          diffuseColor.rgb = vec3(0.026, 0.015, 0.024);
-        if (abs(h - 0.759) < 0.003 || (front && h > 0.91 && lapel < 0.003)
-          || (front && h < 0.91 && h > 0.77 && length(vec2(side, mod(h, 0.04) - 0.02)) < 0.006))
-          diffuseColor.rgb = vec3(0.95, 0.51, 0.13);
-      }`);
+    shader.vertexShader =
+      'varying vec4 garment;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n garment = vec4(position, uv.x);',
+      );
+    shader.fragmentShader =
+      'varying vec4 garment;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+      float h = garment.y;
+      float side = abs(garment.x);
+      bool front = garment.z > 0.04;
+      vec3 trim = vec3(0.93,0.53,0.16);
+      if (garment.w < 1.5) {
+        float lapel = side - (h - 1.11) * 0.36;
+        if (front && lapel < 0.) diffuseColor.rgb=vec3(0.89,0.81,0.69);
+        if (front && abs(lapel) < 0.022) diffuseColor.rgb=vec3(0.022,0.013,0.023);
+        if ((front && abs(lapel-0.017)<0.003) || (front && h<1.11 && h>0.89
+          && length(vec2(side,mod(h,0.047)-0.0235))<0.007)) diffuseColor.rgb=trim;
+        if (h<0.83 && sin(h*300.)>0.) diffuseColor.rgb=trim;
+      } else if (garment.w > 6.5) {
+        if (sin((h+side)*110.)*sin((h-side)*110.) > 0.77) diffuseColor.rgb=mix(diffuseColor.rgb,trim,0.45);
+        if (h<0.816 || (front && side<0.007) || (front && h>1.02 && mod(h,0.066)<0.008 && side<0.093))
+          diffuseColor.rgb=trim;
+      } else if (garment.w > 5.5) {
+        float r=length(vec2(side-0.0325,h-1.618));
+        if (r<0.007) diffuseColor.rgb=vec3(0.035,0.021,0.018);
+      } else if (garment.w > 4.5 && abs(h-0.81)<0.006) diffuseColor.rgb=trim;
+      else if (garment.w > 3.5 && h<0.024) diffuseColor.rgb*=0.35;
+      else if (garment.w > 2.5 && garment.w<3.5 && front) {
+        if (length(vec2(side*0.46,h-1.538))<0.012) diffuseColor.rgb*=vec3(0.88,0.45,0.51);
+      }`,
+      );
   };
-  const fabrics = new Map<string, T.BufferGeometry>();
-  function dress(mesh: T.SkinnedMesh, look: Look) {
-    const key = look.shirt + look.pants;
-    if (!fabrics.has(key)) {
-      const geometry = mesh.geometry.clone(),
-        pos = geometry.getAttribute('position'),
-        rgb = [];
-      for (let i = 0; i < pos.count; i++) {
-        const h = pos.getZ(i);
-        const front = pos.getX(i),
-          side = Math.abs(pos.getY(i));
-        const dark = 0x201822,
-          gold = 0xf3ac4a;
-        const hair = h > 1.269 + front * 0.37 + side * 0.08 || (front < -0.006 && h > 1.195);
-        const mask = Math.abs(h - 1.261) < 0.026 && front > 0.016;
-        const eyes = Math.abs(h - 1.261) < 0.009 && Math.abs(side - 0.03) < 0.017;
-        const head = hair ? dark : mask ? (eyes ? dark : gold) : 0xbd7958;
-        const glove = side > 0.39;
-        const c =
-          h > 1.153
-            ? head
-            : h < 0.08 || h > 1.12
-              ? dark
-              : glove
-                ? dark
-                : h > 0.73
-                  ? textile[look.shirt]
-                  : textile[look.pants];
-        rgb.push(...new T.Color(c).toArray());
-      }
-      geometry.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
-      fabrics.set(key, geometry);
-    }
-    mesh.geometry = fabrics.get(key)!;
+  function tailor(mesh: T.SkinnedMesh) {
+    const styleHair = hairFor(mesh);
+    const base = mesh.geometry;
+    const pos = base.getAttribute('position');
+    const geo = base.clone();
+    const out = geo.getAttribute('position');
+    const rgb = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
+    geo.setAttribute('color', rgb);
+    mesh.geometry = geo;
     mesh.material = suit;
+    let last = '';
+    return (look: Look) => {
+      const { face, hair, cut, tone } = look.features ?? { face: 0, hair: 0, cut: 0, tone: 1 };
+      const key = look.shirt + look.pants + face + hair + cut + tone;
+      if (last === key) return;
+      last = key;
+      styleHair(hair);
+      const colors = [
+        0,
+        textile[look.shirt],
+        textile[look.pants],
+        [0xf7c6a5, 0xd39468, 0xa66346, 0x673925][tone],
+        0x241c22,
+        cut === 2 ? 0xf5e4ca : textile[look.shirt],
+        0xf3e6cf,
+      ].map((c) => new T.Color(c));
+      const uv = geo.getAttribute('uv');
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i),
+          y = pos.getY(i),
+          z = pos.getZ(i);
+        const part = base.getAttribute('uv').getX(i);
+        if (part === 3 && y > 1.49) {
+          const jaw = 1 - T.MathUtils.smoothstep(y, 1.521, 1.606);
+          const nose = Math.max(0, 1 - Math.abs(x) * 55) * Math.max(0, 1 - Math.abs(y - 1.577) * 26);
+          x *= 1 + jaw * [0, 0.23, 0.13, -0.09][face];
+          y += jaw * [0, -0.009, 0.008, -0.018][face];
+          if (z > 0.08) z += nose * [0, 0.011, -0.006, 0.006][face];
+          if (face === 2) x *= 1 + 0.095 * Math.exp(-((y - 1.576) ** 2) / 0.0007);
+        }
+        if (part === 1 && y < 0.95) {
+          const hem = (0.95 - y) / 0.135;
+          y += hem * [0.032, -0.012, 0.08][cut];
+          x *= 1 + hem * [-0.025, 0.035, -0.058][cut];
+          z *= 1 + hem * [0, 0.02, -0.03][cut];
+        }
+        uv.setX(i, part === 1 && cut === 1 ? 7 : part);
+        out.setXYZ(i, x, y, z);
+        const c = colors[part];
+        rgb.setXYZ(i, c.r, c.g, c.b);
+      }
+      out.needsUpdate = rgb.needsUpdate = uv.needsUpdate = true;
+      geo.computeVertexNormals();
+    };
   }
   function actor(player = false) {
     const root = new T.Group(),
-      body = clone(rig.scene),
-      mix = new T.AnimationMixer(body);
+      body = clone(rig.scene);
 
     let mesh!: T.SkinnedMesh;
     body.traverse((o) => {
       if (o instanceof T.SkinnedMesh) {
         mesh = o;
         mesh.castShadow = true;
-        mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 0.75), 1.1);
+        mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.2);
       }
     });
     mesh.skeleton.pose();
     body.updateMatrixWorld(true);
     const mask = fitMask(mesh);
-    const animate = player ? playerMotion(mesh) : null;
-    if (!player) mix.clipAction(rig.animations[0]).play();
-    body.scale.setScalar(1.27);
-    body.rotation.y = 0;
+    const animate = playerMotion(mesh, !player);
+    const dress = tailor(mesh);
     const shade = new T.Mesh(new T.PlaneGeometry(1.6, 1.1), shadowMat);
     shade.rotation.x = -Math.PI / 2;
     shade.position.y = 0.013;
@@ -298,10 +333,12 @@ export async function createScene() {
     let first = true;
     return {
       root,
-      reset() { first = true; },
+      reset() {
+        first = true;
+      },
       show(p: Look & { x: number; z: number; yaw: number }, time: number, y = 0, speed = 0, dt = 0) {
-        dress(mesh, p);
-        if (animate) {
+        dress(p);
+        if (player) {
           const alpha = first ? 1 : 1 - Math.exp(-dt * 24);
           root.position.x += (p.x - root.position.x) * alpha;
           root.position.z += (p.z - root.position.z) * alpha;
@@ -312,7 +349,7 @@ export async function createScene() {
         } else {
           root.position.set(p.x, 0, p.z);
           root.rotation.y = p.yaw;
-          mix.setTime(time);
+          body.position.y = animate(speed, 0, dt, time);
         }
         mask.visible = player || root.position.distanceToSquared(camera.position) < 100;
       },
@@ -321,6 +358,11 @@ export async function createScene() {
   const people = Array.from({ length: visitors }, () => actor()),
     hero = actor(true),
     other = actor(true);
+  const studioLight = new T.PointLight(0xffe6cc, 4.2, 3.6);
+  studioLight.position.set(-0.65, 2.15, 5.4);
+  studioLight.visible = false;
+  scene.add(studioLight);
+  let portrait = false;
   let quality = 0,
     frame: Frame | null = null,
     stamp = 0,
@@ -329,7 +371,7 @@ export async function createScene() {
     pitch = 0.24,
     look: Look = { shirt: 'coral', pants: 'ink' };
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, [0.55, 1.15, 1.75][quality]));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, [mode === 'studio' ? 1 : 0.55, 1.15, 1.75][quality]));
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -360,8 +402,12 @@ export async function createScene() {
       const p = visitor(i, tick, f?.seed ?? 42);
       a.root.visible =
         f?.self.cover === i ||
-        (quality !== 0 || Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14);
-      if (a.root.visible) a.show(p, tick / hz + i * 0.35);
+        quality !== 0 ||
+        Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14;
+      if (a.root.visible) {
+        const prev = visitor(i, tick - 1, f?.seed ?? 42);
+        a.show(p, tick / hz + i * 0.35, 0, Math.hypot(p.x - prev.x, p.z - prev.z) * hz, dt);
+      }
     });
     if (!other.root.visible) other.reset();
     other.root.visible = !!f?.rival;
@@ -383,10 +429,21 @@ export async function createScene() {
     } else {
       const edit = mode === 'studio',
         mobile = innerWidth < 740;
-      hero.show({ ...look, x: 0, z: 4, yaw: edit ? yaw + Math.sin(t * 0.5) * 0.45 : Math.PI - 0.36 }, t, 0, 0, dt);
+      hero.show(
+        { ...look, x: 0, z: 4, yaw: edit ? yaw + Math.sin(t * 0.5) * 0.45 : Math.PI - 0.36 },
+        t,
+        0,
+        0,
+        dt,
+      );
       if (edit) {
-        camera.position.set(0, 1.28, 6.66);
-        camera.lookAt(mobile ? 0 : -camera.aspect * 0.52, mobile ? 0.18 : 0.9, 4);
+        if (portrait) {
+          camera.position.set(0, 1.61, mobile ? 5.44 : 4.94);
+          camera.lookAt(mobile ? 0 : -camera.aspect * 0.18, mobile ? 1.22 : 1.51, 4);
+        } else {
+          camera.position.set(0, 1.28, 6.66);
+          camera.lookAt(mobile ? 0 : -camera.aspect * 0.52, mobile ? 0.18 : 0.9, 4);
+        }
       } else {
         eye.set(1 + Math.sin(t * 0.16) * 0.55, 1.5, 6.95);
         camera.position.copy(eye);
@@ -398,6 +455,9 @@ export async function createScene() {
     gl.flush();
   });
   return {
+    portrait(value: boolean) {
+      portrait = value;
+    },
     setQuality(i: number) {
       quality = i;
       resize();
@@ -406,7 +466,10 @@ export async function createScene() {
       look = l;
     },
     show(m: string) {
+      const changedStudio = (mode === 'studio') !== (m === 'studio');
       mode = m;
+      studioLight.visible = m === 'studio';
+      if (changedStudio) resize();
       frame = null;
       hero.reset();
       yaw = 0;
