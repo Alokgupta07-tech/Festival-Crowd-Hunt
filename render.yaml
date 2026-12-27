@@ -19,7 +19,9 @@ services:
     name: festival-crowd-hunt
     runtime: node
     plan: free
-    region: frankfurt
+    # Singapore is the closest free region for players in India (~60-80 ms round trip);
+    # switch to oregon/ohio/frankfurt/virginia if your players are elsewhere.
+    region: singapore
     buildCommand: npm ci && npm run build:online
     startCommand: npm run start:online
     healthCheckPath: /healthz
