@@ -59,6 +59,7 @@ async function start() {
       shirt: coat.value,
       pants: legs.value,
       features: {
+        build: select('build').selectedIndex,
         face: select('face').selectedIndex,
         tone: select('tone').selectedIndex,
         cut: select('cut').selectedIndex,

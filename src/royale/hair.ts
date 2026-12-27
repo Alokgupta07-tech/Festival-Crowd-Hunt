@@ -35,7 +35,21 @@ function cut(style: number) {
       for (let i = 0; i < 4; i++)
         lock(s * (0.094 + i * 0.004), 0.119, -0.06 + i * 0.031, 0.024, 0.139, 0.047, s * 0.09);
   }
-  return mergeGeometries(pieces);
+  const geometry = mergeGeometries(pieces);
+  const p = geometry.getAttribute('position');
+  const sway = p.clone(),
+    lift = p.clone();
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const strand = 0.9 + 0.1 * Math.sin(p.getX(i) * 46 + p.getZ(i) * 23);
+    const loose = (1 - T.MathUtils.smoothstep(y, -0.035, 0.19)) * [0.004, 0.013, 0.012, 0.056][style];
+    const tip = T.MathUtils.smoothstep(y, 0.24, 0.36) * [0.006, 0.01, 0.015, 0.005][style];
+    sway.setXYZ(i, (loose + tip) * strand, 0, 0);
+    lift.setXYZ(i, 0, 0.32 * loose + tip, -loose * 0.93);
+  }
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes.position = [sway, lift];
+  return geometry;
 }
 const cuts = [0, 1, 2, 3].map(cut);
 const tones = [0x211619, 0x643120, 0x16141b, 0xc28b56].map(
@@ -45,8 +59,38 @@ export function hairFor(mesh: T.SkinnedMesh) {
   const hair = new T.Mesh(cuts[0], tones[0]);
   hair.position.y = -0.019;
   mesh.skeleton.getBoneByName('Head')!.add(hair);
-  return (style: number) => {
-    hair.geometry = cuts[style];
-    hair.material = tones[style];
+  let spring = new HairSpring();
+  return {
+    update(dt: number, turn: number, speed: number, vertical: number, reset: boolean) {
+      if (reset) spring = new HairSpring();
+      spring.step(dt, turn, speed, vertical);
+      hair.morphTargetInfluences![0] = spring.sway;
+      hair.morphTargetInfluences![1] = spring.lift;
+    },
+    style(style: number) {
+      hair.geometry = cuts[style];
+      hair.material = tones[style];
+    },
   };
+}
+
+// A damped spring per actor. Fixed maximum substeps keep the response
+// stable when the renderer drops frames. Roots stay attached to the scalp.
+export class HairSpring {
+  sway = 0;
+  lift = 0;
+  private vx = 0;
+  private vy = 0;
+  step(dt: number, turn: number, speed: number, vertical: number) {
+    const steps = Math.max(1, Math.ceil(dt * 120));
+    const h = dt / steps;
+    const x = T.MathUtils.clamp(turn * 0.14, -1, 1);
+    const y = T.MathUtils.clamp(speed * 0.12 - vertical * 0.16, -1, 1);
+    for (let i = 0; i < steps; i++) {
+      this.vx += ((x - this.sway) * 165 - 15 * this.vx) * h;
+      this.vy += ((y - this.lift) * 135 - 12 * this.vy) * h;
+      this.sway += h * this.vx;
+      this.lift += h * this.vy;
+    }
+  }
 }

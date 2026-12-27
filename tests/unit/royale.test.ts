@@ -59,7 +59,7 @@ it('validates new wardrobe options while accepting legacy guests', () => {
   const features = { face: 3, hair: 3, tone: 3, cut: 2 };
   expect(wardrobe.safeParse(legacy).success).toBe(true);
   expect(wardrobe.safeParse({ ...legacy, features }).success).toBe(true);
-  for (const invalid of [{ hair: -1 }, { face: 4 }, { tone: 0.1 }, { cut: 3 }, { xp: 1 }]) {
+  for (const invalid of [{ build: 4 }, { hair: -1 }, { face: 4 }, { tone: 0.1 }, { cut: 3 }, { xp: 1 }]) {
     expect(wardrobe.safeParse({ ...legacy, features: { ...features, ...invalid } }).success).toBe(false);
   }
 });

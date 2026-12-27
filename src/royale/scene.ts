@@ -1,3 +1,4 @@
+import { complexion, expression, proportions, skinTexture } from './appearance';
 import { hairFor } from './hair';
 import { fitMask } from './mask';
 import { playerMotion, turnTowards } from './motion';
@@ -216,18 +217,21 @@ export async function createScene() {
   plaza(scene);
   const shadowMat = new T.MeshBasicMaterial({ map: radial(false), transparent: true, depthWrite: false });
   const suit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
+  const elapsed = { value: 0 };
+  const skinMap = { value: skinTexture() };
   suit.onBeforeCompile = (shader) => {
+    shader.uniforms.elapsed = elapsed;
+    shader.uniforms.skinMap = skinMap;
     shader.vertexShader =
-      'varying vec4 garment;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\n garment = vec4(position, uv.x);',
-      );
+      'uniform float elapsed; varying vec4 garment;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + expression);
     shader.fragmentShader =
-      'varying vec4 garment;\n' +
+      'uniform sampler2D skinMap; varying vec4 garment;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+      vec2 skinUV=(garment.xy+vec2(garment.z*.26,garment.z*.08))*5.;
+      vec3 detail = texture2D(skinMap,skinUV).rgb;
       float h = garment.y;
       float side = abs(garment.x);
       bool front = garment.z > 0.04;
@@ -245,16 +249,34 @@ export async function createScene() {
           diffuseColor.rgb=trim;
       } else if (garment.w > 5.5) {
         float r=length(vec2(side-0.0325,h-1.618));
-        if (r<0.007) diffuseColor.rgb=vec3(0.035,0.021,0.018);
+        if (r<.007) diffuseColor.rgb=mix(vec3(.09,.046,.019),vec3(.006),1.-smoothstep(.002,.004,r));
+        if(length(vec2(side-.0305,h-1.62))<.0012) diffuseColor.rgb=vec3(.94);
       } else if (garment.w > 4.5 && abs(h-0.81)<0.006) diffuseColor.rgb=trim;
       else if (garment.w > 3.5 && h<0.024) diffuseColor.rgb*=0.35;
       else if (garment.w > 2.5 && garment.w<3.5 && front) {
-        if (length(vec2(side*0.46,h-1.538))<0.012) diffuseColor.rgb*=vec3(0.88,0.45,0.51);
+        ${complexion}
       }`,
       );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      // Fade pore relief at grazing angles and as the texture minifies.
+      vec2 slope=vec2(dFdx(detail.g),dFdy(detail.g));
+      float facing=max(0.,normal.z);
+      if(garment.w>2.5 && garment.w<3.5) {
+        normal=normalize(normal-vec3(slope*.23*facing,0.));
+      }
+    `,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+      if(garment.w>2.5 && garment.w<3.5) roughnessFactor=clamp(.54+(detail.g-.5)*.21+.08*detail.r,.4,.8);
+      if(garment.w>5.5 && garment.w<6.5) roughnessFactor=.26;
+    `,
+    );
   };
-  function tailor(mesh: T.SkinnedMesh) {
-    const styleHair = hairFor(mesh);
+  function tailor(mesh: T.SkinnedMesh, styleHair: (style: number) => void, phase: number) {
     const base = mesh.geometry;
     const pos = base.getAttribute('position');
     const geo = base.clone();
@@ -266,7 +288,8 @@ export async function createScene() {
     let last = '';
     return (look: Look) => {
       const { face, hair, cut, tone } = look.features ?? { face: 0, hair: 0, cut: 0, tone: 1 };
-      const key = look.shirt + look.pants + face + hair + cut + tone;
+      const build = look.features?.build ?? 0;
+      const key = look.shirt + look.pants + face + hair + cut + tone + build;
       if (last === key) return;
       last = key;
       styleHair(hair);
@@ -299,6 +322,10 @@ export async function createScene() {
           x *= 1 + hem * [-0.025, 0.035, -0.058][cut];
           z *= 1 + hem * [0, 0.02, -0.03][cut];
         }
+        const [width, depth] = proportions(part, x, y, build);
+        x = width;
+        z *= depth;
+        uv.setY(i, phase);
         uv.setX(i, part === 1 && cut === 1 ? 7 : part);
         out.setXYZ(i, x, y, z);
         const c = colors[part];
@@ -308,6 +335,7 @@ export async function createScene() {
       geo.computeVertexNormals();
     };
   }
+  let sequence = 0;
   function actor(player = false) {
     const root = new T.Group(),
       body = clone(rig.scene);
@@ -324,7 +352,9 @@ export async function createScene() {
     body.updateMatrixWorld(true);
     const mask = fitMask(mesh);
     const animate = playerMotion(mesh, !player);
-    const dress = tailor(mesh);
+    const hair = hairFor(mesh);
+    const dress = tailor(mesh, hair.style, sequence++ * 1.371);
+    let prevHeight = 0;
     const shade = new T.Mesh(new T.PlaneGeometry(1.6, 1.1), shadowMat);
     shade.rotation.x = -Math.PI / 2;
     shade.position.y = 0.013;
@@ -336,8 +366,10 @@ export async function createScene() {
       reset() {
         first = true;
       },
-      show(p: Look & { x: number; z: number; yaw: number }, time: number, y = 0, speed = 0, dt = 0) {
+      show(p: Look & { x: number; z: number; yaw: number }, time: number, y = 0, speed = 0, dt = 1 / 60) {
         dress(p);
+        const prevYaw = root.rotation.y;
+        const reset = first;
         if (player) {
           const alpha = first ? 1 : 1 - Math.exp(-dt * 24);
           root.position.x += (p.x - root.position.x) * alpha;
@@ -351,6 +383,16 @@ export async function createScene() {
           root.rotation.y = p.yaw;
           body.position.y = animate(speed, 0, dt, time);
         }
+        const delta = root.rotation.y - prevYaw;
+        hair.update(
+          dt,
+          reset ? 0 : Math.atan2(Math.sin(delta), Math.cos(delta)) / dt,
+          speed,
+          reset ? 0 : (y - prevHeight) / dt,
+          reset,
+        );
+        first = false;
+        prevHeight = y;
         mask.visible = player || root.position.distanceToSquared(camera.position) < 100;
       },
     };
@@ -397,6 +439,7 @@ export async function createScene() {
     last = now;
     const t = now / 1000,
       f = frame;
+    elapsed.value = t;
     const tick = f ? f.tick + Math.min(1, ((now - stamp) * hz) / 1000) : t * hz;
     people.forEach((a, i) => {
       const p = visitor(i, tick, f?.seed ?? 42);

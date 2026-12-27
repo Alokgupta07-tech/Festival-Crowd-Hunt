@@ -41,7 +41,7 @@ it('filters hidden transforms, validates the duel and commits exactly one result
     await wait(a, 'profile');
     const b = connect(mintGuestToken(cfg, 'Ben').token);
     await wait(b, 'profile');
-    const features = { face: 3, tone: 2, hair: 1, cut: 1 };
+    const features = { build: 3, face: 3, tone: 2, hair: 1, cut: 1 };
     const joinData = { features, shirt: 'blue', pants: 'ink', practice: false };
     a.emit('join', { ...joinData, username: 'Alice', practice: true });
     await wait(a, 'frame');

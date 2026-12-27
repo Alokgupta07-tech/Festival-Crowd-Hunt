@@ -299,3 +299,4 @@ footer {
     right: 3vw;
   }
 }
+.looks + div { margin-top: 12px; }

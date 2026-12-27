@@ -42,6 +42,7 @@ const color = z.enum(COLORS);
 const option = <T extends readonly [string, ...string[]]>(list: T) => z.enum(list);
 
 export const royaleFeatures = z.object({
+  build: z.number().int().min(0).max(3).optional(),
   face: z.number().int().min(0).max(3),
   hair: z.number().int().min(0).max(3),
   cut: z.number().int().min(0).max(2),

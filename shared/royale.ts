@@ -4,6 +4,7 @@ import { usernameSchema } from './mp.ts';
 
 export const colors = ['coral', 'blue', 'sage', 'ink', 'ivory', 'butter'] as const;
 export const choices = {
+  build: ['Classic', 'Lean', 'Athletic', 'Full'],
   face: ['Oval', 'Angular', 'Round', 'Long'],
   hair: ['Side sweep', 'High bun', 'Curls', 'Golden bob'],
   cut: ['Tuxedo', 'Brocade coat', 'Waistcoat'],
@@ -61,6 +62,7 @@ export function visitor(i: number, tick: number, seed: number) {
     z: h * Math.cos(t),
     yaw: Math.atan2(dir * w * Math.cos(t), -dir * h * Math.sin(t)),
     features: {
+      build: Math.floor(i / 5) % 4,
       face: (i * 7 + Math.floor(i / 4)) % 4,
       hair: (i + Math.floor(i / 8)) % 4,
       cut: Math.floor(i / 4) % 3,
