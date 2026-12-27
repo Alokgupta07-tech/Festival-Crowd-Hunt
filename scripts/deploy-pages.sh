@@ -17,8 +17,10 @@ set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-repo=$(basename "$root")
 url=$(git remote get-url origin)
+# Take the repository name from the remote, not the checkout directory: Pages paths are
+# case-sensitive, so /festival-crowd-hunt/ would 404 every asset under /Festival-Crowd-Hunt/.
+repo=$(printf '%s' "$url" | sed -E 's#.*github\.com[:/][^/]+/([^/]+)$#\1#; s#\.git$##')
 
 echo "building with base /$repo/ ..."
 VITE_STATIC=1 npm run build -- --base="/$repo/"
@@ -27,10 +29,12 @@ out=$(mktemp -d)
 cp -a "$root/dist/." "$out/"
 touch "$out/.nojekyll"
 
-git -C "$out" init -q -b gh-pages
+# This repository uses sha256 object ids, so the publish repo must match it or the push is refused
+# with "the receiving end does not support this repository's hash algorithm".
+git -C "$out" init -q --object-format=sha256 -b gh-pages
 git -C "$out" add -A
 git -C "$out" -c user.name="${GIT_AUTHOR_NAME:-deploy}" -c user.email="${GIT_AUTHOR_EMAIL:-deploy@localhost}" \
   commit -q -m "Static build $(date -u +%Y-%m-%dT%H:%MZ)"
 git -C "$out" push --force "$url" gh-pages
 
-echo "published: https://$(git remote get-url origin | sed -E 's#.*github\.com[:/]([^/]+)/.*#\1#').github.io/$repo/"
+echo "published: https://$(printf '%s' "$url" | sed -E 's#.*github\.com[:/]([^/]+)/.*#\1#').github.io/$repo/"
