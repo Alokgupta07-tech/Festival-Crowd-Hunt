@@ -1,39 +1,73 @@
-# Masquerade Royale • The Last Guest
+<div align="center">
 
-**[Play Masquerade Royale on Render](https://festival-crowd-hunt.onrender.com/)** · [Classic](https://festival-crowd-hunt.onrender.com/index.html) · [Online hub](https://festival-crowd-hunt.onrender.com/mp.html)
+# Masquerade Royale · The Last Guest
 
-Development milestone for the original Festival Crowd Hunt repository. The online build adds a third-person stealth duel and rehearsal. The game uses a custom 13-bone character rig, procedural plaza and temporary guests by default. See [status and test evidence](docs/TEST_REPORT.md) and [remaining stages](docs/DEVELOPMENT_ROADMAP.md).
+**One rival in a crowd of masked guests. Can you spot them before they spot you?**
 
-Run `npm ci && npm run build:online && npm run start:online` with Node 22.14 or 24. Open http://localhost:8080/ in separate browser profiles for two identities. For Vite development use /royale.html. See [deployment](docs/DEPLOYMENT.md) for account configuration.
+[**Play on Render ↗**](https://festival-crowd-hunt.onrender.com/) · [Classic hunt](https://festival-crowd-hunt.onrender.com/index.html) · [Online hub](https://festival-crowd-hunt.onrender.com/mp.html) · [Run locally](#run-locally)
 
-In Face view, rotate the guest to inspect the freckled skin, moving hair strands and prerecorded facial expressions. See the [asset registry](docs/ASSET_LICENSES.md) for sources and rebuild instructions.
+[![A guest in a red jacket walks through the lantern-lit promenade toward the market, with a ten-second cover goal above the crowd.](docs/town-third-person.png)](https://festival-crowd-hunt.onrender.com/)
 
-Choose a build, face, skin tone, hairstyle, outfit and colours. Builds are cosmetic and share movement and tag rules. Use Face view to inspect the mask or drag to rotate. Joining a rehearsal or duel saves the outfit to the current profile. Walk with WASD, drag or use the arrow keys to look around, hold Shift to sprint and press Space to jump. Stop beside a visitor and press B to follow for up to eight seconds. Move to leave cover. Tag an exposed rival with F within 2.5 metres or accumulate the most cover over 90 seconds. Rehearsals and interrupted duels do not count.
+*Festival Crowd Hunt · A 3D browser game built with TypeScript, Three.js and Socket.IO*
 
-## Classic mode
+</div>
 
-The original game remains at /index.html and its online hub at /mp.html. The original documentation follows.
+## Your first duel
 
-# Festival Crowd Hunt
+Choose **Rehearse solo** to learn the promenade. Follow the arrow to a guest, stop beside them and press **B**. Your character falls into step with the guest. Earn **10 seconds** of cover to complete the exercise.
 
-A fully code-created 3D find-the-man-in-the-crowd game: a miniature seaside festival town with
-twelve connected districts, about 10,700 animated people, 161 authored little stories and thousands
-of procedural props, in a six-colour soft palette. There are no image assets and no downloaded
-models. Every mesh, pattern and animation is generated from source.
+Ready for a rival? Select **Find duel**. Tag your opponent within **2.5 metres** while you're both exposed to win immediately. If the **90-second** clock runs out, the player with more time in cover wins.
 
-**Play solo** or **pass the device between two players** - one hides Ziggy in a disguise of their
-choosing, the other searches for him.
+| Move | Look around | Sprint | Jump | Blend | Tag |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| WASD | Drag or arrow keys | Shift | Space | B | F |
 
-![The festival town at the start of a game](docs/screenshot.jpg)
+> **Watch for a break in stride.** Cover lasts up to eight seconds. Once a player leaves cover, they have to wait five seconds before blending again. That's your chance to close the gap.
 
-You look down on the town at a fixed scale and pan around to find one man: striped shirt, bobble
-hat, round glasses, blue trousers, walking stick. He is somewhere different on every visit and never
-on the opening screen. There are no hints.
+## Choose your look
 
-- [Play Classic on Render](https://festival-crowd-hunt.onrender.com/index.html)
-- **Stack:** TypeScript (strict) · [Three.js](https://threejs.org) · [Vite](https://vite.dev) · no framework
-- **Tests:** 1,527 unit tests, a Playwright end-to-end suite, zero runtime dependencies beyond
-  Three.js and Zod
+Pick a face, hairstyle, build and outfit, then use **Face view** to inspect your mask. Every build moves at the same speed and has the same tag range. Enter a rehearsal or duel to save your look.
+
+![The wardrobe shows a guest in a gold mask and coral tuxedo beside the appearance and graphics controls.](docs/avatar-studio.png)
+
+## Explore Festival Crowd Hunt
+
+In **Classic**, the camera rises above a seaside town of 12 districts and roughly 10,700 animated people. Look for Ziggy's striped shirt, round glasses and walking stick, or give a friend the chance to disguise him first.
+
+| Mode | How to play |
+| --- | --- |
+| [Solo hunt](https://festival-crowd-hunt.onrender.com/index.html) | Pan across the town and pick Ziggy out of the crowd against the clock. |
+| [Pass & play](https://festival-crowd-hunt.onrender.com/index.html) | Choose a disguise and district, then hand the device to a friend to search. |
+| [Online hide-and-seek](https://festival-crowd-hunt.onrender.com/mp.html) | Choose **Quick match** in the hub. Hide and seek across two rounds, switching roles after the first. |
+
+[![The online hub overlooks the canal and shows the player's rank, coins, missions and Play online button.](docs/hub.png)](https://festival-crowd-hunt.onrender.com/mp.html)
+
+## Run locally
+
+Use **Node.js 22.14 or 24** and npm. From the repository root, build the browser client and multiplayer server together.
+
+```bash
+npm ci
+npm run build:online
+npm run start:online
+```
+
+Open [localhost:8080](http://localhost:8080/) in two separate browser profiles to test a duel as two guests. Guest play works without Supabase. For live editing, run `npm run dev` and open [Masquerade Royale](http://localhost:5180/royale.html) or [Classic](http://localhost:5180/).
+
+| Task | Command |
+| --- | --- |
+| Check TypeScript | `npm run typecheck` |
+| Run unit tests | `npm test` |
+| Run browser tests | `npm run test:e2e` |
+
+## Developer guides
+
+[Deployment](docs/DEPLOYMENT.md) · [Google sign-in](docs/GOOGLE_OAUTH_SETUP.md) · [Asset credits](docs/ASSET_LICENSES.md) · [Test report](docs/TEST_REPORT.md) · [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
+
+<details>
+<summary><strong>Classic guide · Solo, disguises and pass & play</strong></summary>
+
+![Classic festival town viewed from above](docs/screenshot.jpg)
 
 ## Run it
 
@@ -102,6 +136,11 @@ district and the disguise either way, and **Play again** starts a fresh hiding r
 
 Two-player rounds are pass & play on one device: there is no networking and no server state.
 
+</details>
+
+<details>
+<summary><strong>Online hub · Matchmaking, accounts and hosting</strong></summary>
+
 ## Online play: hide and seek against another person
 
 `/mp.html` is the same town, played live. One player hides, one searches, roles swap for round two,
@@ -112,7 +151,7 @@ npm install
 npm run dev            # http://localhost:5180  (solo)   /mp.html  (online)
 ```
 
-Open `/mp.html?name=Ana` in one tab and `/mp.html?name=Ben` in another, press **Quick match** in
+Open `/mp.html?name=Ana` in one browser profile and `/mp.html?name=Ben` in another, press **Quick match** in
 both, ready up, and one of you picks a hiding style. Both tabs build the *same* town from the same
 fixed seed (`festival-online-v1`), so the crowd slot the hider took over is the same person in both
 windows.
@@ -177,7 +216,7 @@ GitHub Pages cannot host it — there is no server there, which is why the Pages
 game (see above). The server needs a Node host:
 
 ```bash
-npm run build            # dist/index.html + dist/mp.html
+npm run build:online     # browser client and bundled server
 npm run start:online     # one process: static files, /mp-socket, /api/mp/*, /api/leaderboard
 ```
 
@@ -190,6 +229,11 @@ and `/mp.html` for online play — with no domain to buy. A `Dockerfile` is incl
 host, and [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) covers custom domains, persistent storage,
 Supabase, cold starts and the post-deploy checks. On a free instance, rooms and the JSON profile file
 are lost on restart: attach a disk for `MP_DATA_FILE`, or use Supabase, to keep progress.
+
+</details>
+
+<details>
+<summary><strong>Classic deployment · Static hosting, leaderboard and security</strong></summary>
 
 ## Deploy
 
@@ -218,7 +262,7 @@ a red mark on each commit. Add a `push:` trigger back if Actions work for you.
 ### Render — the game *with* the shared leaderboard
 
 [`render.yaml`](render.yaml) is a blueprint: **New → Blueprint → this repository → Apply**. It runs
-`npm ci && npm run build` and then `npm start`, which serves `dist/` and answers
+`npm ci && npm run build:online` and then `npm run start:online`, which serves `dist/` and answers
 `GET/POST /api/leaderboard` with the same handler the tests cover (`server/leaderboard/*`).
 
 - The free plan sleeps after 15 minutes idle; the first visit afterwards takes about 30 seconds.
@@ -227,7 +271,7 @@ a red mark on each commit. Add a `push:` trigger back if Actions work for you.
 - Times are only accepted from the site's own page (`server/leaderboard/origin.ts`), and every
   request is rate limited.
 
-Any other Node host works the same way: `npm ci && npm run build && npm start` with `HUNT_HOST=0.0.0.0`.
+Any other Node host works the same way: `npm ci && npm run build:online && npm run start:online` with `HUNT_HOST=0.0.0.0`.
 
 
 ## Leaderboard
@@ -304,6 +348,11 @@ rate limit of six messages per ten seconds, one emote per 1.2 s, guest sessions 
 
 Found a security problem? Please open an issue, or contact the maintainer privately if it should
 not be public yet.
+
+</details>
+
+<details>
+<summary><strong>Classic development · Rendering, testing and known limitations</strong></summary>
 
 ## Develop
 
@@ -386,6 +435,8 @@ TypeScript (strict), [Three.js](https://threejs.org) and [Vite](https://vite.dev
   was not verified. A GPU is expected; software rendering will be slow.
 - A few authored details may show small placement flaws (props slightly floating or intersecting).
   The districts were spot-checked, not exhaustively inspected.
+
+</details>
 
 ## Credits
 
