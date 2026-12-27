@@ -1,3 +1,4 @@
+import { attachRoyale } from './royale.ts';
 /**
  * Boots the Socket.IO server onto an existing HTTP server and answers the two small JSON endpoints
  * the browser needs before it can open a socket:
@@ -45,11 +46,13 @@ export function attachMultiplayer(httpServer: HttpServer, env: NodeJS.ProcessEnv
     process.stderr.write(`[mp] ${message}${extra ? ` ${extra instanceof Error ? extra.message : String(extra)}` : ''}\n`);
   }, options.config);
   match.attach();
+  const stopRoyale = attachRoyale(io, store, cfg);
   return {
     io,
     match,
     store,
     async close() {
+      stopRoyale();
       match.close();
       await io.close();
       await store.close();

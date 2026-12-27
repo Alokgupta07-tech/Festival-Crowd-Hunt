@@ -1,3 +1,15 @@
+# Masquerade Royale • The Last Guest
+
+Development milestone for the original Festival Crowd Hunt repository. The online build adds a third-person stealth duel and rehearsal. The game uses a development walking rig, procedural plaza and temporary guests by default. See [status and test evidence](docs/TEST_REPORT.md) and [remaining stages](docs/DEVELOPMENT_ROADMAP.md).
+
+Run `npm ci && npm run build:online && npm run start:online` with Node 22.14 or 24. Open http://localhost:8080/ in separate browser profiles for two identities. For Vite development use /royale.html. See [deployment](docs/DEPLOYMENT.md) for account configuration.
+
+Choose a jacket and trousers. Walk with WASD, drag to turn, hold Shift to sprint and press Space to jump. Stop beside a visitor and press B to follow for up to eight seconds. Move to leave cover. Tag an exposed rival with F within 2.5 metres or accumulate the most cover over 90 seconds. Rehearsals and interrupted duels do not count.
+
+## Classic mode
+
+The original game remains at /index.html and its online hub at /mp.html. The original documentation follows.
+
 # Festival Crowd Hunt
 
 A fully code-created 3D find-the-man-in-the-crowd game: a miniature seaside festival town with

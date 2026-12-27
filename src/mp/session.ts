@@ -132,7 +132,8 @@ export function googleAvailable(cfg: MpConfigResponse): boolean {
 export async function signInWithGoogle(cfg: MpConfigResponse): Promise<boolean> {
   const client = await supabaseClient(cfg);
   if (!client) return false;
-  await client.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  const result = await client.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  if (result && typeof result === 'object' && 'error' in result && result.error) throw result.error;
   return true;
 }
 

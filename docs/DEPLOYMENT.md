@@ -1,3 +1,11 @@
+# The Last Guest • online development build
+
+Run npm ci, npm run build:online and npm run start:online with Node 22.14 or compatible. The standalone server serves the new game at / and /royale.html, Classic at /index.html and Classic online at /mp.html. With npm run dev open /royale.html. Static Pages only supports Classic.
+
+The Render blueprint targets main with autoDeployTrigger set to commit. Existing manually configured services must have the same repository, branch and auto-deploy setting in the dashboard. Check /healthz for HTTP 200 and compare x-game-commit with git rev-parse origin/main. Check the actual page and play a WebSocket duel after deploy. A matching SHA alone cannot validate authentication.
+
+The default blueprint enables temporary guests. For account play follow GOOGLE_OAUTH_SETUP.md, override the guest setting and apply both migrations. Never store credentials in git. Refer to PRODUCTION_CHECKLIST.md for release gates. The older Classic deployment notes follow.
+
 # Deployment
 
 Two things get deployed, and they are different shapes:

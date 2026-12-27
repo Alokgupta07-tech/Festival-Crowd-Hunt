@@ -4,7 +4,7 @@
 #
 # What it runs: `node dist-server/standalone.mjs` (the server bundled by `npm run build:server`),
 # one process serving
-#   * the built site (dist/index.html — the offline game, and dist/mp.html — the online hub),
+#   * the built site (dist/royale.html — the duel, dist/index.html — Classic, and dist/mp.html — the online hub),
 #   * the Socket.IO match server on /mp-socket,
 #   * GET /api/mp/config, POST /api/mp/guest,
 #   * the shared times board on /api/leaderboard.
@@ -25,7 +25,8 @@ services:
     buildCommand: npm ci && npm run build:online
     startCommand: npm run start:online
     healthCheckPath: /healthz
-    autoDeploy: true
+    branch: main
+    autoDeployTrigger: commit
     envVars:
       - key: NODE_VERSION
         value: 22.14.0

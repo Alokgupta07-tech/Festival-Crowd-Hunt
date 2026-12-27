@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="icon" href="data:," />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Masquerade Royale • The Last Guest</title>
+  </head>
+  <body>
+    <canvas aria-label="Festival plaza"></canvas>
+    <header>
+      <strong>◈ &nbsp; MASQUERADE &nbsp; / &nbsp; ROYALE</strong><a href="/index.html">Classic mode</a>
+    </header>
+    <main>
+      <section id="home">
+        <small>THE LAST GUEST &nbsp; • &nbsp; DEVELOPMENT BUILD</small>
+        <h1>EVERYONE IS<br />HIDING <em>SOMETHING.</em></h1>
+        <p>
+          Enter a living festival. Disappear into the crowd.<br />Discover your rivals. Survive until the
+          final guest.
+        </p>
+        <div>
+          <button id="google">Sign in with Google</button>
+          <button class="outline" id="guest" hidden>Play as guest</button>
+        </div>
+        <details>
+          <summary>How to play</summary>
+          <p>
+            In a 90-second duel, blend beside a walking guest to collect cover time. Move to break cover. Tag
+            an exposed rival within 2.5 metres to win instantly. Otherwise the most cover wins.
+          </p>
+        </details>
+      </section>
+      <section hidden id="studio">
+        <small id="stats"></small>
+        <h2>Choose your look</h2>
+        <label>Username<input id="name" maxlength="16" autocomplete="off" /></label>
+        <label>Jacket<select id="coat"></select></label><label>Trousers<select id="legs"></select></label>
+        <label
+          >Graphics<select id="quality">
+            <option>Low</option>
+            <option selected>Medium</option>
+            <option>High</option>
+          </select></label
+        >
+        <div>
+          <button id="queue">Find duel</button> <button id="practice" class="outline">Rehearse solo</button>
+        </div>
+        <details>
+          <summary>Leaderboard · all online modes</summary>
+          <ol></ol>
+        </details>
+        <button class="text" id="logout">Sign out</button>
+      </section>
+      <section hidden id="report">
+        <small>THE LAST GUEST</small>
+        <h2 id="result"></h2>
+        <p id="reason"></p>
+        <button id="again">Return to wardrobe</button>
+      </section>
+      <p id="status" role="status">Opening festival…</p>
+    </main>
+    <aside hidden>
+      <div id="clock"></div>
+      <div id="hint"></div>
+      <button id="leave">Leave</button>
+      <footer>
+        <span>WASD move · Drag to look · Shift sprint · Space jump · B blend · F tag</span>
+        <div id="pad">✥</div>
+        <button id="jump">Jump</button><button id="run">Sprint</button><button id="blend">Blend</button
+        ><button id="tag">Tag</button>
+      </footer>
+    </aside>
+    <script type="module" src="/src/royale/app.ts"></script>
+  </body>
+</html>

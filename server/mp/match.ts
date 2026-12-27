@@ -508,7 +508,7 @@ export class MatchServer {
     });
     conn.room = room.code;
     this.systemLine(room, `${conn.profile.username} joined.`);
-    this.broadcastState(room);
+    if (room.private || room.seats.size === 2) this.broadcastState(room);
     const otherSeat = this.other(room, conn.identity.id);
     if (otherSeat) {
       const otherConn = this.connOf(otherSeat.id);

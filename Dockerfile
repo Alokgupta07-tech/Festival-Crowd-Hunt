@@ -2,7 +2,8 @@
 #
 #   docker build -t festival-crowd-hunt .
 #   docker run -p 8080:8080 -e MP_SECRET=change-me festival-crowd-hunt
-#   → http://localhost:8080/        the offline game
+#   → http://localhost:8080/        The Last Guest
+#   → http://localhost:8080/index.html Classic
 #   → http://localhost:8080/mp.html online play
 #
 # The image serves dist/ + dist-server/standalone.mjs, which answers the static files, /mp-socket,

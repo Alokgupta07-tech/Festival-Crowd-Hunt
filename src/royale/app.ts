@@ -1,0 +1,296 @@
+import './style.css';
+import { io, type Socket } from 'socket.io-client';
+import {
+  acquireSession,
+  googleAvailable,
+  loadConfig,
+  signInWithGoogle,
+  signOut,
+  watchToken,
+} from '../mp/session';
+import { colors, duration, hz, idle, nearby, type Look, type Frame } from '../../shared/royale';
+import { createScene } from './scene';
+
+const el = (id: string) => document.getElementById(id)!;
+const button = (id: string) => el(id) as HTMLButtonElement;
+const select = (id: string) => el(id) as HTMLSelectElement;
+const status = (text: string) => (el('status').textContent = text);
+const coat = select('coat'),
+  legs = select('legs'),
+  quality = select('quality'),
+  name = el('name') as HTMLInputElement;
+const queue = button('queue'),
+  practice = button('practice'),
+  google = button('google'),
+  guest = button('guest');
+guest.disabled = google.disabled = true;
+async function start() {
+  const [cfg, scene] = await Promise.all([loadConfig(), createScene()]);
+  if (!cfg) throw Error('The match server is offline. Reload to reconnect.');
+  let playing = false,
+    waiting = false,
+    socket: Socket | undefined;
+  function page(id: string) {
+    playing = id === 'play';
+    document.body.className = playing ? 'play' : id === 'studio' ? 'edit' : '';
+    document.querySelectorAll('section').forEach((s) => (s.hidden = s.id !== id));
+    document.querySelector('aside')!.hidden = !playing;
+    scene.show(id);
+    status('');
+  }
+  function pending(busy: boolean) {
+    queue.disabled = busy;
+    practice.disabled = busy || waiting;
+    queue.textContent = waiting ? 'Cancel search' : 'Find duel';
+  }
+  const look = () => ({ shirt: coat.value, pants: legs.value }) as Look;
+  for (const select of [coat, legs]) {
+    colors.forEach((c) => select.add(new Option(c[0].toUpperCase() + c.slice(1), c)));
+    select.onchange = () => scene.dress(look());
+  }
+  quality.value = localStorage.getItem('gala.quality') || 'Low';
+  quality.onchange = () => {
+    scene.setQuality(quality.selectedIndex);
+    localStorage.setItem('gala.quality', quality.value);
+  };
+  scene.setQuality(quality.selectedIndex);
+  el('logout').onclick = async () => {
+    socket?.disconnect();
+    await signOut(cfg);
+    location.replace('/royale.html');
+  };
+  google.disabled = false;
+  guest.hidden = !cfg.guestAllowed;
+  guest.disabled = false;
+  google.onclick = async () => {
+    try {
+      if (!(await signInWithGoogle(cfg)))
+        status('Google sign-in needs Supabase configuration on this server.');
+    } catch {
+      status('Google sign-in failed. Try again.');
+    }
+  };
+  const keys = new Set<string>(),
+    actions = { blend: false, jump: false, tag: false };
+  const clear = () => {
+    keys.clear();
+    Object.assign(actions, { blend: false, jump: false, tag: false });
+    stickX = stickY = 0;
+  };
+  async function enter(auto = false) {
+    if (!cfg) return;
+    google.disabled = guest.disabled = true;
+    status('Checking your session…');
+    try {
+      const auth = await acquireSession(cfg, '');
+      if (!auth.ok) throw Error('Please sign in again.');
+      const { token, guest: isGuest } = auth.session;
+      if (auto && isGuest) throw Error('Google sign-in did not complete. Please retry.');
+      socket = io('/royale', {
+        path: '/mp-socket',
+        transports: ['websocket'],
+        auth: { token },
+        reconnection: false,
+      });
+      const client = socket;
+      if (!isGuest)
+        await watchToken(cfg, (t) => {
+          client.auth = { token: t };
+        });
+      client.on('connect_error', async (e) => {
+        if (isGuest) localStorage.removeItem('fch.mp.guest');
+        status(e.message);
+        guest.disabled = google.disabled = false;
+      });
+      client.on('disconnect', () => {
+        page('home');
+        status('Disconnected. Sign in to rejoin.');
+        guest.disabled = google.disabled = false;
+        waiting = false;
+        clear();
+      });
+      client.on('profile', (p) => {
+        page('studio');
+        name.value = p.username;
+        coat.value = colors.includes(p.shirt) ? p.shirt : 'coral';
+        legs.value = colors.includes(p.pants) ? p.pants : 'ink';
+        scene.dress(look());
+        waiting = false;
+        pending(false);
+        el('stats').textContent =
+          (isGuest ? 'GUEST' : 'ACCOUNT') +
+          '  /  ' +
+          p.wins +
+          ' WINS  /  ' +
+          p.matches +
+          ' MATCHES  /  ' +
+          p.xp +
+          ' XP';
+        const board = document.querySelector('ol')!;
+        board.replaceChildren();
+        for (const row of p.leaders) {
+          const li = document.createElement('li');
+          li.textContent = row.username + ' · ' + row.wins + ' wins';
+          board.append(li);
+        }
+        if (!p.leaders.length) board.textContent = 'No matches recorded yet.';
+        status('Drag to rotate. Solo rehearsal teaches movement and cover.');
+      });
+      client.on('notice', (msg) => {
+        pending(false);
+        status(msg);
+      });
+      client.on('queued', () => {
+        waiting = true;
+        pending(false);
+        status('Searching for a second guest…');
+      });
+      client.on('frame', (f: Frame) => {
+        if (!playing) {
+          page('play');
+          clear();
+          waiting = false;
+        }
+        scene.update(f);
+        const p = f.self;
+        const location = p.z > 11 ? 'Gardens' : Math.abs(p.x) > 6 ? 'Market' : 'Promenade';
+        el('clock').textContent =
+          location +
+          '  /  ' +
+          Math.ceil((duration - f.tick) / hz) +
+          's  /  Cover ' +
+          (p.score / hz).toFixed(1) +
+          's';
+        button('tag').disabled = p.tagReady > f.tick || f.practice;
+        button('tag').textContent = p.tagReady > f.tick ? 'Wait' : 'Tag';
+        const close = nearby(p, f.tick, f.seed) >= 0;
+        el('hint').textContent =
+          p.cover >= 0
+            ? 'Blended · move to leave cover'
+            : p.ready > f.tick
+              ? 'Blend ready in ' + Math.ceil((p.ready - f.tick) / hz) + 's'
+              : close
+                ? 'Stand still and press B or Blend'
+                : f.practice
+                  ? 'Walk up to a guest using WASD or the pad'
+                  : 'Tag a rival within 2.5 m or win on cover time';
+      });
+      client.on('result', (r) => {
+        page('report');
+        clear();
+        el('result').textContent = r.title;
+        el('reason').textContent =
+          r.reason +
+          ' · ' +
+          (r.score / hz).toFixed(1) +
+          's in cover. ' +
+          (r.saved
+            ? 'Result saved.'
+            : r.title === 'Victory' || r.title === 'Defeat' || r.title === 'Draw'
+              ? 'Result could not be saved.'
+              : '');
+      });
+    } catch (e) {
+      status(e instanceof Error ? e.message : 'Connection failed');
+      guest.disabled = google.disabled = false;
+    }
+  }
+  guest.onclick = () => void enter();
+  function join(solo: boolean) {
+    if (waiting) {
+      socket?.emit('leave');
+      waiting = false;
+      pending(false);
+      status('Search cancelled.');
+      return;
+    }
+    pending(true);
+    status('Saving outfit…');
+    socket?.emit('join', { username: name.value.trim(), ...look(), practice: solo });
+  }
+  queue.onclick = () => join(false);
+  practice.onclick = () => join(true);
+  el('leave').onclick = () => socket?.emit('leave');
+  el('again').onclick = () => socket?.emit('refresh');
+  let stickX = 0,
+    stickY = 0;
+  const pad = el('pad');
+  pad.onpointerdown = (e) => {
+    pad.setPointerCapture(e.pointerId);
+    move(e);
+  };
+  function move(e: PointerEvent) {
+    if (!pad.hasPointerCapture(e.pointerId)) return;
+    const box = pad.getBoundingClientRect();
+    stickX = (e.clientX - box.left - 50) / 44;
+    stickY = (e.clientY - box.top - 50) / 44;
+  }
+  pad.onpointermove = move;
+  pad.onlostpointercapture = () => {
+    stickX = stickY = 0;
+  };
+  const canvas = document.querySelector('canvas')!;
+  let px = 0,
+    py = 0;
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    px = e.clientX;
+    py = e.clientY;
+  };
+  canvas.onpointermove = (e) => {
+    if (canvas.hasPointerCapture(e.pointerId)) {
+      scene.rotate(e.clientX - px, e.clientY - py);
+      px = e.clientX;
+      py = e.clientY;
+    }
+  };
+  for (const a of ['jump', 'tag', 'blend'] as const) el(a).onclick = () => (actions[a] = true);
+  el('run').onpointerdown = (e) => {
+    el('run').setPointerCapture(e.pointerId);
+    keys.add('ShiftLeft');
+  };
+  el('run').onlostpointercapture = () => keys.delete('ShiftLeft');
+  window.onkeydown = (e) => {
+    if (!playing || e.repeat) return;
+    keys.add(e.code);
+    if (e.code === 'KeyB') actions.blend = true;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      actions.jump = true;
+    }
+    if (e.code === 'KeyF') actions.tag = true;
+  };
+  window.onkeyup = (e) => keys.delete(e.code);
+  window.onblur = clear;
+  setInterval(() => {
+    if (!playing) return;
+    const axis = (plus: string, minus: string) => Number(keys.has(plus)) - Number(keys.has(minus));
+    const x = axis('KeyD', 'KeyA') + stickX,
+      z = axis('KeyS', 'KeyW') + stickY;
+    const k = Math.max(1, Math.hypot(x, z)),
+      s = Math.sin(scene.yaw),
+      c = Math.cos(scene.yaw);
+    socket?.volatile.emit('move', {
+      ...idle,
+      ...actions,
+      tag: actions.tag || keys.has('KeyF'),
+      x: (x * c + z * s) / k,
+      z: (z * c - x * s) / k,
+      run: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    });
+    actions.blend = actions.jump = actions.tag = false;
+  }, 1000 / hz);
+  status(
+    googleAvailable(cfg) ? '' : 'Google sign-in is not configured. Guest progress may reset on deployment.',
+  );
+  if (
+    googleAvailable(cfg) &&
+    (location.search.includes('code=') || Object.keys(localStorage).some((k) => k.endsWith('-auth-token')))
+  )
+    void enter(true);
+  else if (cfg.guestAllowed && localStorage.getItem('fch.mp.guest')) void enter();
+}
+start().catch((e) => {
+  console.error(e);
+  status('Unable to open the plaza. Check WebGL and your connection, then reload. ' + e.message);
+});

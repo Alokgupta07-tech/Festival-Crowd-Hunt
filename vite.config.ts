@@ -75,6 +75,7 @@ export default defineConfig({
       : {
           input: {
             main: path.resolve(import.meta.dirname, 'index.html'),
+            royale: path.resolve(import.meta.dirname, 'royale.html'),
             mp: path.resolve(import.meta.dirname, 'mp.html'),
           },
         },

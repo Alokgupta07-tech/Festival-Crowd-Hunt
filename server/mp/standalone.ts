@@ -43,6 +43,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (url.pathname === '/api/mp/config' && (req.method === 'GET' || req.method === 'HEAD')) return mpConfig(cfg, res);
   if (url.pathname === '/api/mp/guest' && req.method === 'POST') return mpGuest(cfg, req, res, process.env);
   if (url.pathname === '/healthz') {
+    res.setHeader('x-game-commit', process.env['RENDER_GIT_COMMIT'] ?? 'local');
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end('ok');
     return;
@@ -56,7 +57,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   }
   let info = await stat(target).catch(() => null);
   if (info?.isDirectory()) {
-    target = join(target, 'index.html');
+    target = join(target, target === ROOT || target === ROOT + sep ? 'royale.html' : 'index.html');
     info = await stat(target).catch(() => null);
   }
   if (!info) {

@@ -52,6 +52,7 @@ export interface MpStore {
   claimGoal(id: string, goalId: string, coins: number): Promise<PlayerProfile>;
   /** best players by wins, for the leaderboard panel */
   top(limit: number): Promise<readonly { readonly username: string; readonly level: number; readonly wins: number; readonly matches: number }[]>;
+  finishDuel(record: MatchRecord): Promise<void>;
   recordMatch(record: MatchRecord): Promise<void>;
   matchesPlayed(id: string): Promise<number>;
   close(): Promise<void>;
@@ -258,6 +259,20 @@ export class JsonStore implements MpStore {
       .map((p) => ({ username: p.username, level: p.level, wins: p.wins, matches: p.matches }));
   }
 
+  async finishDuel(record: MatchRecord): Promise<void> {
+    await this.mutate((data) => {
+      if (data.matches.some((m) => m.id === record.id)) return { next: data, result: undefined };
+      const profiles = { ...data.profiles };
+      for (const { id } of record.players) {
+        const win = id === record.winnerId;
+        profiles[id] = applyReward(profiles[id]!, {
+          win, loss: !win && record.winnerId !== null, played: true, coins: 0, xp: win ? 50 : 15,
+        });
+      }
+      return { next: { ...data, profiles, matches: [...data.matches.slice(-499), record] }, result: undefined };
+    });
+  }
+
   async recordMatch(record: MatchRecord): Promise<void> {
     await this.mutate((data) => ({
       next: { ...data, matches: [...data.matches.slice(-499), record] },
@@ -389,7 +404,15 @@ export class SupabaseStore implements MpStore {
   }
 
   async recordMatch(record: MatchRecord): Promise<void> {
-    await this.rest('rpc/record_match', {
+    return this.writeResult('record_match', record);
+  }
+
+  async finishDuel(record: MatchRecord): Promise<void> {
+    return this.writeResult('finish_duel', record);
+  }
+
+  private async writeResult(rpc: string, record: MatchRecord): Promise<void> {
+    await this.rest('rpc/' + rpc, {
       method: 'POST',
       prefer: 'return=minimal',
       body: JSON.stringify({
