@@ -36,8 +36,11 @@ export interface AuthConfig {
 }
 
 export function authConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AuthConfig {
-  const supabaseUrl = env['SUPABASE_URL']?.trim() || null;
-  const allowGuests = env['MP_ALLOW_GUESTS'] !== '0' && (supabaseUrl === null || env['MP_ALLOW_GUESTS'] === '1');
+  const supabaseUrl = env['SUPABASE_URL']?.trim().replace(/\/+$/, '') || null;
+  // Supabase profile IDs are UUIDs. Never send a guest ID to PostgREST.
+  const allowGuests =
+    env['MP_ALLOW_GUESTS'] !== '0' &&
+    (!supabaseUrl || (!env['SUPABASE_SERVICE_ROLE_KEY']?.trim() && env['MP_ALLOW_GUESTS'] === '1'));
   return {
     supabaseUrl,
     supabaseAnonKey: env['SUPABASE_ANON_KEY']?.trim() || null,
@@ -58,20 +61,30 @@ export class AuthError extends Error {
   }
 }
 
-let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+const providers = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
 /** Verify a token and return who sent it. Throws AuthError when it is not acceptable. */
 export async function verifyToken(token: string | undefined, cfg: AuthConfig): Promise<Identity> {
   if (!token) throw new AuthError('no-token', 'This connection is not signed in.');
   if (token.startsWith('guest.')) return verifyGuest(token, cfg);
-  if (!cfg.supabaseUrl) throw new AuthError('no-supabase', 'Account sign-in is not configured on this server.');
+  if (!cfg.supabaseUrl)
+    throw new AuthError('no-supabase', 'Account sign-in is not configured on this server.');
   try {
     const key = cfg.jwtSecret ? new TextEncoder().encode(cfg.jwtSecret) : null;
-    if (!jwks && !key) jwks = createRemoteJWKSet(new URL(`${cfg.supabaseUrl}/auth/v1/.well-known/jwks.json`));
-    const { payload } = await jwtVerify(token, key ?? jwks!, {
-      issuer: cfg.jwtSecret ? undefined : `${cfg.supabaseUrl}/auth/v1`,
-      audience: cfg.jwtSecret ? undefined : 'authenticated',
-    });
+    const issuer = cfg.supabaseUrl + '/auth/v1';
+    const options = { issuer, audience: 'authenticated', requiredClaims: ['sub', 'exp', 'iat'] };
+    const getKeys = () => {
+      let keys = providers.get(issuer);
+      if (!keys) {
+        keys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks.json'));
+        providers.set(issuer, keys);
+      }
+      return keys;
+    };
+    const { payload } = key
+      ? await jwtVerify(token, key, { ...options, algorithms: ['HS256'] })
+      : await jwtVerify(token, getKeys(), { ...options, algorithms: ['ES256', 'RS256'] });
+    if (payload.role !== 'authenticated' || payload.is_anonymous === true) throw Error('Account required');
     const sub = typeof payload['sub'] === 'string' ? payload['sub'] : null;
     if (!sub) throw new AuthError('bad-token', 'The token carries no user.');
     const meta = (payload['user_metadata'] ?? {}) as Record<string, unknown>;
@@ -117,7 +130,8 @@ function verifyGuest(token: string, cfg: AuthConfig): Identity {
   const expected = sign(payload, cfg.guestSecret);
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new AuthError('bad-token', 'That guest session is not valid.');
+  if (a.length !== b.length || !timingSafeEqual(a, b))
+    throw new AuthError('bad-token', 'That guest session is not valid.');
   if (Number(exp) < Date.now()) throw new AuthError('bad-token', 'That guest session has expired.');
   if (!id.startsWith(GUEST_PREFIX)) throw new AuthError('bad-token', 'That guest session is malformed.');
   return {

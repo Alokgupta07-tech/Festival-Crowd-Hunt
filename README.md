@@ -12,6 +12,14 @@
 
 </div>
 
+## Festival Lockdown · Battle Royale
+
+Choose a landing zone and board a sky ferry with **2–12 players**. Jump, steer your canopy and search the market for supplies. A shot can give away your position. A well-timed decoy can draw a rival into the open.
+
+Watch the dashed line on the minimap. It marks the next lockdown. As the crowd leaves and the stalls close, cover gets harder to find. The last guest standing wins.
+
+**[Battle Royale controls and equipment](docs/BATTLE_ROYALE.md)** · Select **Train vs bots** for a separate practice match with five bots. Competitive rooms use human players only.
+
 ## Your first duel
 
 Choose **Rehearse solo** to learn the promenade. Follow the arrow to a guest, stop beside them and press **B**. Your character falls into step with the guest. Earn **10 seconds** of cover to complete the exercise.

@@ -16,6 +16,8 @@ export const wardrobe = z
     shirt: z.enum(colors),
     pants: z.enum(colors),
     practice: z.boolean(),
+    landing: z.number().int().min(0).max(2).optional(),
+    mode: z.enum(['battle', 'training']).optional(),
     features: royaleFeatures.optional(),
   })
   .strict();
@@ -28,6 +30,7 @@ export const input = z
     jump: z.boolean(),
     blend: z.boolean(),
     tag: z.boolean(),
+    seq: z.number().int().min(0).max(2147483647).optional(),
   })
   .strict();
 export type Input = z.infer<typeof input>;
@@ -89,13 +92,26 @@ export function spawn(side: number, look: Look) {
   };
 }
 export type Body = ReturnType<typeof spawn>;
-export type Frame = { tick: number; seed: number; self: Body; rival: Body | null; practice: boolean };
-export function nearestGuest(p: Point, tick: number, seed: number, occupied = -1) {
+export type Frame = {
+  battle?: import('./battle.ts').BattleFrame;
+  tick: number;
+  seed: number;
+  self: Body;
+  rival: Body | null;
+  practice: boolean;
+};
+export function nearestGuest(
+  p: Point,
+  tick: number,
+  seed: number,
+  occupied: number | Set<number> = -1,
+  count = visitors,
+) {
   let best = Infinity,
     id = -1;
-  for (let i = 0; i < visitors; i++) {
+  for (let i = 0; i < count; i++) {
     const d = distance(p, visitor(i, tick, seed));
-    if (i !== occupied && d < best) {
+    if ((typeof occupied === 'number' ? i !== occupied : !occupied.has(i)) && d < best) {
       best = d;
       id = i;
     }
@@ -103,18 +119,31 @@ export function nearestGuest(p: Point, tick: number, seed: number, occupied = -1
   return { id, metres: best };
 }
 export const blendRange = 1.85;
-export function nearby(p: Point, tick: number, seed: number, occupied = -1) {
-  const guest = nearestGuest(p, tick, seed, occupied);
+export function nearby(
+  p: Point,
+  tick: number,
+  seed: number,
+  occupied: number | Set<number> = -1,
+  count = visitors,
+) {
+  const guest = nearestGuest(p, tick, seed, occupied, count);
   return guest.metres < blendRange ? guest.id : -1;
 }
-export function step(p: Body, key: Input, tick: number, seed: number, occupied = -1) {
+export function step(
+  p: Body,
+  key: Input,
+  tick: number,
+  seed: number,
+  occupied: number | Set<number> = -1,
+  count = visitors,
+) {
   const len = Math.hypot(key.x, key.z);
   if (p.cover >= 0 && (tick >= p.until || len > 0.1 || key.jump || key.tag)) {
     p.cover = -1;
     p.ready = tick + hz * 5;
   }
   if (key.blend && len < 0.1 && p.y === 0 && !key.jump && !key.tag && tick >= p.ready && p.cover < 0) {
-    p.cover = nearby(p, tick, seed, occupied);
+    p.cover = nearby(p, tick, seed, occupied, count);
     p.until = tick + hz * 8;
   }
   if (p.cover >= 0) {

@@ -44,7 +44,7 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
     flight = 0,
     impact = 0,
     airborne = false;
-  return (speed: number, height: number, dt: number, time: number) => {
+  return (speed: number, height: number, dt: number, time: number, armed = false, reload = false) => {
     pace = T.MathUtils.damp(pace, speed, 14, dt);
     const stride = Math.min(1, pace / 2.55);
     const run = T.MathUtils.smoothstep(pace, 2.55, 5.6);
@@ -69,6 +69,11 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
       limb.hip(thigh);
       limb.knee(bend);
       limb.foot(-0.76 * (thigh + bend) + 0.24 * lift);
+      if (armed) {
+        limb.shoulder((reload ? -0.35 : -0.8) - lean, -s * 0.22, -s * 0.1);
+        limb.elbow(reload ? -1.4 : -0.94);
+        continue;
+      }
       limb.shoulder(
         s * (swing * (0.38 + 0.28 * run) + flight * 0.43) - lean,
         0,

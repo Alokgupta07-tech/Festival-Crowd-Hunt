@@ -8,7 +8,7 @@ body {
   font: 16px system-ui;
   --gold: #ffcc80;
 }
-canvas,
+body > canvas,
 body:before {
   position: fixed;
   inset: 0;
@@ -299,4 +299,148 @@ footer {
     right: 3vw;
   }
 }
-.looks + div { margin-top: 12px; }
+.looks + div {
+  margin-top: 12px;
+}
+
+#mute {
+  width: 20px;
+  accent-color: var(--gold);
+}
+#battleUI,
+.combat #tag,
+.combat footer span,
+#spectate,
+.out #battleActions,
+.out #pack,
+.out footer {
+  display: none;
+}
+.combat #battleUI,
+.out #spectate {
+  display: block;
+}
+#spectate {
+  margin: 20px auto;
+}
+#radar,
+#hud,
+#pack {
+  position: absolute;
+  background: #111323ed;
+  border: 1px solid #ffe6b842;
+  border-radius: 6px;
+}
+#radar {
+  top: 18px;
+  left: 18px;
+  width: clamp(84px, 16vw, 144px);
+}
+#cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font: bold 26px monospace;
+}
+.hurt aside {
+  box-shadow: inset 0 0 60px #ff320f99;
+}
+#hud {
+  left: 18px;
+  bottom: 24px;
+  text-align: left;
+  padding: 12px 16px;
+  font-size: 13px;
+}
+#health {
+  background: #7ae4bf;
+  height: 4px;
+  margin: 8px 0;
+}
+#gun {
+  font-size: 17px;
+  color: var(--gold);
+}
+#battleActions {
+  position: absolute;
+  bottom: 24px;
+  right: 18px;
+}
+#shoot,
+#take {
+  background: #ffc678;
+  color: #191120;
+}
+#pack {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(440px, 92vw);
+  max-height: 65vh;
+  overflow: auto;
+  padding: 18px;
+  pointer-events: auto;
+  z-index: 4;
+}
+#inventory {
+  white-space: pre-line;
+  line-height: 1.7;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+#commands button {
+  font-size: 13px;
+  margin: 2px;
+  padding: 10px;
+}
+#commands [data-action='next'] {
+  display: none;
+}
+@media (max-width: 1050px), (pointer: coarse) {
+  .combat footer {
+    bottom: 9px;
+    right: 8px;
+    left: auto;
+  }
+  #battleActions {
+    bottom: 66px;
+    max-width: 62%;
+    right: 16px;
+    text-align: right;
+  }
+  #hud {
+    bottom: 146px;
+    left: 8px;
+    padding: 6px;
+    font-size: 10px;
+  }
+  #gun {
+    font-size: 13px;
+  }
+  .combat #hint,
+  .combat #clock {
+    max-width: 55%;
+    font-size: 11px;
+  }
+  #radar {
+    left: 6px;
+    top: 6px;
+  }
+  .combat aside button {
+    padding: 9px;
+    font-size: 13px;
+  }
+}
+
+.combat #lesson {
+  display: none;
+}
+#roster {
+  white-space: pre-line;
+  max-height: 10rem;
+  overflow: auto;
+  color: #ffe0a9;
+  font-size: 14px;
+  padding: 10px 0;
+}

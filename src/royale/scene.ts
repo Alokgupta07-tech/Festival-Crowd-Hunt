@@ -9,7 +9,19 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { createRng } from '../core/rng';
-import { free, stalls, visitor, visitors, hz, type Frame, type Look } from '../../shared/royale';
+import { armament, surroundings } from './arena';
+import { zone } from '../../shared/battle';
+import {
+  free,
+  stalls,
+  visitor,
+  visitors,
+  hz,
+  step,
+  type Input,
+  type Frame,
+  type Look,
+} from '../../shared/royale';
 import model from './guest.glb?url';
 import sky from './dusk.hdr?url';
 import cobbles from './paving.jpg';
@@ -370,9 +382,17 @@ export async function createScene() {
     shade.position.y = 0.013;
     root.add(body, shade);
     scene.add(root);
+    let armed = false,
+      lowering = false;
+    const equip = player ? armament(root) : undefined;
     let first = true;
     return {
       root,
+      arm(...args: Parameters<ReturnType<typeof armament>>) {
+        armed = !!args[0];
+        lowering = !!args[4];
+        equip?.(...args);
+      },
       reset() {
         first = true;
       },
@@ -385,7 +405,7 @@ export async function createScene() {
           root.position.x += (p.x - root.position.x) * alpha;
           root.position.z += (p.z - root.position.z) * alpha;
           root.rotation.y = first ? p.yaw : turnTowards(root.rotation.y, p.yaw, dt);
-          body.position.y = y + animate(speed, y, dt, time);
+          body.position.y = y + animate(speed, y, dt, time, armed, lowering);
           shade.scale.setScalar(1 / (1 + y * 0.5));
           first = false;
         } else {
@@ -410,6 +430,17 @@ export async function createScene() {
   const people = Array.from({ length: visitors }, () => actor()),
     hero = actor(true),
     other = actor(true);
+  const arena = surroundings(scene);
+  const opponents = Array.from({ length: 12 }, () => actor(true));
+  const ghosts = Array.from({ length: 12 }, () => actor());
+  let zoomed = false;
+  let pending: Input[] = [];
+  // Replay unacknowledged locomotion only. Combat and blending always wait for the server.
+  function predict(f: Frame, k: Input) {
+    if (!f.battle || f.battle.flight || f.battle.watching || f.self.cover >= 0) return;
+    step(f.self, { ...k, tag: false, blend: false }, f.tick, f.seed);
+  }
+
   const studioLight = new T.PointLight(0xffe6cc, 4.2, 3.6);
   studioLight.position.set(-0.65, 2.15, 5.4);
   studioLight.visible = false;
@@ -450,13 +481,45 @@ export async function createScene() {
     const t = now / 1000,
       f = frame;
     elapsed.value = t;
-    const tick = f ? f.tick + Math.min(1, ((now - stamp) * hz) / 1000) : t * hz;
+    const tick = f ? f.tick + Math.max(0, Math.min(1, ((now - stamp) * hz) / 1000)) : t * hz;
+    arena(f);
+    const b = f?.battle;
+    const crowd = b ? zone(tick).crowd : visitors;
+    hero.arm?.(b?.weapon ?? null, b && tick - b.shot < 3 ? 0.22 : 0, f?.self.y ?? 0, -pitch, !!b?.reloading);
+    const decoys = b?.effects.filter((e) => e.kind === 'decoy') ?? [];
+    ghosts.forEach((g, i) => {
+      const d = decoys[i];
+      g.root.visible = !!d;
+      if (d) g.show({ ...d, shirt: 'blue', pants: 'ink', yaw: tick * 0.012 }, tick / hz);
+    });
+    for (const a of opponents) a.root.visible = false;
+    for (const q of b?.others ?? []) {
+      const a = opponents[q.index],
+        p = q.body;
+      const old = a.root.position;
+      const k = old.distanceToSquared(new T.Vector3(p.x, 0, p.z)) > 2 ? 1 : 1 - Math.exp(-dt * 24);
+      a.root.visible = true;
+      a.arm(q.weapon, 0, p.y);
+      a.show(
+        { ...p, x: old.x + (p.x - old.x) * k, z: old.z + (p.z - old.z) * k },
+        p.speed > 0.1 ? tick / hz : 0.08,
+        p.y,
+        p.speed,
+        dt,
+      );
+    }
+    const fov = zoomed && b ? 31 : 53;
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     people.forEach((a, i) => {
       const p = visitor(i, tick, f?.seed ?? 42);
       a.root.visible =
-        f?.self.cover === i ||
-        quality !== 0 ||
-        Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14;
+        i < crowd &&
+        (f?.self.cover === i ||
+          quality !== 0 ||
+          Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14);
       if (a.root.visible) {
         const prev = visitor(i, tick - 1, f?.seed ?? 42);
         a.show(p, tick / hz + i * 0.35, 0, Math.hypot(p.x - prev.x, p.z - prev.z) * hz, dt);
@@ -476,9 +539,25 @@ export async function createScene() {
       const sx = Math.sin(yaw),
         sz = Math.cos(yaw);
       let arm = 0.22;
-      while (arm < 3.65 && free(target.x + sx * (arm + 0.1), target.z + sz * (arm + 0.1), 0.12)) arm += 0.1;
+      while (
+        arm < (zoomed ? 1.2 : 3.65) &&
+        free(target.x + sx * (arm + 0.1), target.z + sz * (arm + 0.1), 0.12)
+      )
+        arm += 0.1;
       camera.position.set(target.x + sx * arm, target.y + 1.64 + pitch * arm, target.z + sz * arm);
       camera.lookAt(target.x - sx * 2, target.y + 1.42 - pitch * 2, target.z - sz * 2);
+      if (b?.flight && p.y > 0) {
+        camera.position.set(target.x + sx * 6, target.y + 5.3, target.z + sz * 6);
+        camera.lookAt(target.x, target.y + 0.6, target.z);
+      } else if (b) {
+        const shoulder = zoomed ? 0.23 : 0.42;
+        if (free(camera.position.x + sz * shoulder, camera.position.z - sx * shoulder, 0.06)) {
+          camera.position.x += sz * shoulder;
+          camera.position.z -= sx * shoulder;
+        }
+        camera.position.y = target.y + 1.24 + pitch * arm;
+        camera.lookAt(target.x - sx * 8, target.y + 1.24 - pitch * 8, target.z - sz * 8);
+      }
     } else {
       const edit = mode === 'studio',
         mobile = innerWidth < 740;
@@ -508,6 +587,9 @@ export async function createScene() {
     gl.flush();
   });
   return {
+    zoom(value: boolean) {
+      zoomed = value;
+    },
     portrait(value: boolean) {
       portrait = value;
     },
@@ -524,22 +606,40 @@ export async function createScene() {
       studioLight.visible = m === 'studio';
       if (changedStudio) resize();
       frame = null;
+      pending = [];
+      zoomed = false;
       hero.reset();
       yaw = 0;
     },
+    predict(k: Input) {
+      if (!frame?.battle || frame.battle.flight || frame.battle.watching) return;
+      pending.push(k);
+      if (pending.length > 5) pending.shift();
+      predict(frame, k);
+    },
     update(f: Frame) {
       if (!frame) {
-        yaw = f.self.z < 0 ? Math.PI : 0;
-        target.set(f.self.x, 0, f.self.z);
+        pitch = f.battle ? 0 : 0.24;
+        yaw = f.battle ? Math.atan2(f.self.x, f.self.z) : f.self.z < 0 ? Math.PI : 0;
+        target.set(f.self.x, f.self.y, f.self.z);
         hero.reset();
         other.reset();
+      }
+      if (f.battle) {
+        const ack = f.battle.ack;
+        pending = pending.filter((k) => (k.seq ?? 0) > ack);
+        f = { ...f, self: { ...f.self } };
+        for (const k of pending) predict(f, k);
       }
       frame = f;
       stamp = performance.now();
     },
     rotate(dx: number, dy: number) {
       yaw -= dx * 0.007;
-      pitch = T.MathUtils.clamp(pitch + dy * 0.004, -0.14, 0.82);
+      pitch = T.MathUtils.clamp(pitch + dy * 0.004, frame?.battle ? -0.6 : -0.14, 0.82);
+    },
+    get slope() {
+      return -pitch;
     },
     get yaw() {
       return yaw;

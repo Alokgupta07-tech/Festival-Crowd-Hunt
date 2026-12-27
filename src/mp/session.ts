@@ -78,7 +78,7 @@ async function guestToken(cfg: MpConfigResponse, name: string): Promise<Session 
       return null;
     }
   })();
-  if (saved) return { token: saved, guest: true, name: name || storedName() || null };
+  if (saved && cfg.guestAllowed) return { token: saved, guest: true, name: name || storedName() || null };
   if (!cfg.guestAllowed) return null;
   const response = await fetch('/api/mp/guest', {
     method: 'POST',
@@ -102,12 +102,7 @@ export interface SignInState {
   readonly email: string | null;
 }
 
-interface SupabaseAuthLike {
-  getSession(): Promise<{ data: { session: { access_token: string; user: { email?: string } } | null } }>;
-  signInWithOAuth(args: { provider: 'google'; options: { redirectTo: string } }): Promise<unknown>;
-  signOut(): Promise<unknown>;
-  onAuthStateChange(cb: (event: string, session: { access_token: string } | null) => void): { data: { subscription: { unsubscribe(): void } } };
-}
+type SupabaseAuthLike = import('@supabase/supabase-js').SupabaseClient['auth'];
 
 let supabase: SupabaseAuthLike | null = null;
 
@@ -115,12 +110,10 @@ let supabase: SupabaseAuthLike | null = null;
 async function supabaseClient(cfg: MpConfigResponse): Promise<SupabaseAuthLike | null> {
   if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return null;
   if (supabase) return supabase;
-  const mod = (await import('@supabase/supabase-js')) as unknown as {
-    createClient: (url: string, key: string, options?: Record<string, unknown>) => SupabaseAuthLike;
-  };
+  const mod = await import('@supabase/supabase-js');
   supabase = mod.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
-  });
+  }).auth;
   return supabase;
 }
 
@@ -132,7 +125,10 @@ export function googleAvailable(cfg: MpConfigResponse): boolean {
 export async function signInWithGoogle(cfg: MpConfigResponse): Promise<boolean> {
   const client = await supabaseClient(cfg);
   if (!client) return false;
-  const result = await client.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  const result = await client.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: location.origin + location.pathname },
+  });
   if (result && typeof result === 'object' && 'error' in result && result.error) throw result.error;
   return true;
 }
@@ -160,18 +156,30 @@ export async function acquireSession(cfg: MpConfigResponse, name: string): Promi
   if (client) {
     try {
       const { data } = await client.getSession();
-      if (data.session) return { ok: true, session: { token: data.session.access_token, guest: false, name: data.session.user.email ?? null } };
+      if (data.session)
+        return {
+          ok: true,
+          session: {
+            token: data.session.access_token,
+            guest: false,
+            name: data.session.user.user_metadata?.full_name ?? null,
+          },
+        };
     } catch {
       /* fall through to guests */
     }
   }
+  if (client && !cfg.guestAllowed) return { ok: false, reason: 'needs-google' };
   const guest = await guestToken(cfg, name);
   if (guest) return { ok: true, session: guest };
   return { ok: false, reason: client ? 'needs-google' : 'no-guests' };
 }
 
 /** Keep a Supabase access token fresh while the socket is open. */
-export async function watchToken(cfg: MpConfigResponse, onChange: (token: string) => void): Promise<() => void> {
+export async function watchToken(
+  cfg: MpConfigResponse,
+  onChange: (token: string) => void,
+): Promise<() => void> {
   const client = await supabaseClient(cfg);
   if (!client) return () => undefined;
   const { data } = await client.onAuthStateChange((_event, session) => {

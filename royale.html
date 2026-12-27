@@ -26,6 +26,11 @@
         <details>
           <summary>How to play</summary>
           <p>
+            Battle Royale · 2–12 guests. Follow the gold perimeter as districts close. Aim with the mouse,
+            fire with left click and zoom with right click. Use F for loot, B for cover and I for your
+            inventory. Red signals can be decoys. Training uses five bots and never affects account records.
+          </p>
+          <p>
             In a 90-second duel, blend beside a walking guest to collect cover time. Move to break cover. Tag
             an exposed rival within 2.5 metres to win instantly. Otherwise the most cover wins.
           </p>
@@ -37,25 +42,37 @@
         <button id="portrait" class="outline" aria-pressed="false">Face view</button>
         <label>Username<input id="name" maxlength="16" autocomplete="off" /></label>
         <div class="looks">
-        <label>Face<select id="face"></select></label><label>Skin tone<select id="tone"></select></label>
-        <label>Hair<select id="hair"></select></label><label>Outfit<select id="cut"></select></label>
-        <label>Jacket<select id="coat"></select></label><label>Trousers<select id="legs"></select></label>
-        <label>Build<select id="build"></select></label>
-        <label
-          >Graphics<select id="quality">
-            <option>Low</option>
-            <option selected>Medium</option>
-            <option>High</option>
-          </select></label
-        >
+          <label>Face<select id="face"></select></label><label>Skin tone<select id="tone"></select></label>
+          <label>Hair<select id="hair"></select></label><label>Outfit<select id="cut"></select></label>
+          <label>Jacket<select id="coat"></select></label><label>Trousers<select id="legs"></select></label>
+          <label>Build<select id="build"></select></label>
+          <label
+            >Graphics<select id="quality">
+              <option>Low</option>
+              <option selected>Medium</option>
+              <option>High</option>
+            </select></label
+          >
         </div>
         <div>
-          <button id="queue">Find duel</button> <button id="practice" class="outline">Rehearse solo</button>
+          <label
+            >Landing zone<select id="landing">
+              <option>North market</option>
+              <option selected>Promenade</option>
+              <option>Gardens</option>
+            </select></label
+          >
+          <div id="roster" hidden></div>
+          <button id="battle">Battle Royale</button>
+          <button id="training" class="outline">Train vs bots</button><br />
+          <button id="queue" class="outline">Find duel</button>
+          <button id="practice" class="outline">Rehearse solo</button>
         </div>
         <details>
           <summary>Leaderboard · all online modes</summary>
           <ol></ol>
         </details>
+        <label>Mute effects<input id="mute" type="checkbox" /></label>
         <button class="text" id="logout">Sign out</button>
       </section>
       <section hidden id="report">
@@ -75,8 +92,31 @@
       </div>
       <div id="hint"></div>
       <button id="leave">Leave</button>
+      <div id="battleUI">
+        <canvas id="radar" width="144" height="144" aria-label="Lockdown map"></canvas>
+        <div id="cross">+</div>
+        <div id="hud">
+          <div id="vitals"></div>
+          <div id="health"></div>
+          <strong id="gun"></strong>
+          <div id="tool"></div>
+        </div>
+        <div id="battleActions">
+          <button id="take" hidden></button><button id="bag">I · Pack</button><button id="ads">Aim</button
+          ><button id="shoot">Fire</button>
+        </div>
+        <div id="pack" hidden>
+          <div id="inventory"></div>
+          <div id="commands"></div>
+        </div>
+        <button id="spectate">N · Next guest</button>
+      </div>
       <footer>
-        <span>WASD move · Drag or arrows to look · Shift sprint · Space jump · B blend<b id="tagHelp"> · F tag</b></span>
+        <span
+          >WASD move · Drag or arrows to look · Shift sprint · Space jump · B blend<b id="tagHelp">
+            · F tag</b
+          ></span
+        >
         <div id="pad">✥</div>
         <button id="jump">Jump</button><button id="run">Sprint</button><button id="blend">Blend</button
         ><button id="tag">Tag</button>

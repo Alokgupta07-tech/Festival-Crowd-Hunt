@@ -1,3 +1,4 @@
+import { battleManager } from './battle.ts';
 import type { Server, Socket } from 'socket.io';
 import { randomInt, randomUUID } from 'node:crypto';
 import { type AuthConfig, verifyToken } from './auth.ts';
@@ -34,6 +35,7 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
   const ns = io.of('/royale'),
     active = new Map<string, Seat>(),
     rooms = new Set<Room>();
+  const battle = battleManager(store);
   let waiting: Seat | undefined;
   ns.use(async (socket, next) => {
     try {
@@ -84,7 +86,8 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
       });
     }
   }
-  function leave(s: Seat) {
+  function leave(s: Seat, disconnected = false) {
+    if (battle.leave(s.id, disconnected)) return;
     if (waiting === s) waiting = undefined;
     if (s.room) void finish(s.room, undefined, 'A guest left the plaza.', false);
   }
@@ -119,7 +122,7 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
     });
     socket.on('disconnect', () => {
       active.delete(id);
-      leave(s);
+      leave(s, true);
     });
     socket.on('leave', () => leave(s));
     async function profile() {
@@ -135,14 +138,16 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
         leaders: await store.top(10),
       });
     }
-    void profile()
-      .then(() => (s.busy = false))
-      .catch(() => {
-        socket.emit('notice', 'Profile unavailable. Check database settings and retry.');
-        socket.disconnect();
-      });
+    if (battle.bind(id, socket)) s.busy = false;
+    else
+      void profile()
+        .then(() => (s.busy = false))
+        .catch(() => {
+          socket.emit('notice', 'Profile unavailable. Check database settings and retry.');
+          socket.disconnect();
+        });
     socket.on('refresh', () => {
-      if (!s.room && !s.busy && waiting !== s) {
+      if (!battle.has(id) && !s.room && !s.busy && waiting !== s) {
         s.busy = true;
         void profile()
           .catch(() => socket.emit('notice', 'Profile unavailable'))
@@ -150,7 +155,7 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
       }
     });
     socket.on('join', async (raw) => {
-      if (s.busy || s.room || waiting === s) return;
+      if (battle.has(id) || s.busy || s.room || waiting === s) return;
       const data = wardrobe.safeParse(raw);
       if (!data.success)
         return socket.emit(
@@ -164,8 +169,19 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
         if ('error' in user) return socket.emit('notice', 'That username is unavailable.');
         await store.setAvatar(id, { ...user.avatar, shirt, pants, royale: features ?? user.avatar.royale });
         if (!socket.connected) return;
-        s.body = spawn(!practice && waiting ? 1 : 0, { shirt, pants, features: features ?? user.avatar.royale });
+        s.body = spawn(!practice && waiting ? 1 : 0, {
+          shirt,
+          pants,
+          features: features ?? user.avatar.royale,
+        });
         s.keys = { ...idle };
+        if (data.data.mode) {
+          battle.join(
+            { ...s, landing: data.data.landing, username: user.username, level: user.level, rank: user.rank },
+            data.data.mode === 'training',
+          );
+          return;
+        }
         if (!practice && !waiting) {
           waiting = s;
           socket.emit('queued');
@@ -182,11 +198,11 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
         s.busy = false;
       }
     });
-    socket.on('move', (raw) => {
-      if (!s.room) return;
+    socket.on('move', (raw, aim) => {
       const parsed = input.safeParse(raw);
       if (!parsed.success) return;
       const k = parsed.data;
+      if (battle.move(id, k, aim) || !s.room) return;
       s.keys = {
         ...k,
         blend: k.blend || s.keys.blend,
@@ -197,6 +213,7 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
     });
   });
   const timer = setInterval(() => {
+    battle.tick();
     for (const room of rooms) {
       const { players, seed } = room,
         tick = ++room.tick;

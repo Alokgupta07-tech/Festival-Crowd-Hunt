@@ -15,3 +15,20 @@ Node 24.22.3 and npm ci from the existing lockfile. The original online producti
 ## Player motion
 
 The motion regression loads the shipped GLB and measures deformed shoe vertices at 60 samples per second. It checks walking contact, sprint clearance, jump recovery, mask attachment and angle wrapping. Run `npm test -- tests/unit/royale-motion.test.ts`. These checks measure vertical clearance only. They do not guarantee zero sliding, accurate animation on uneven terrain or physical-device frame rates. Visitors use the shared skeleton with a lighter walking cycle. The sole probes run on the player and exposed rival only.
+
+## Festival Lockdown
+
+The targeted Vitest suite covers the earlier duel, combat, the arena clock, training and Supabase token claim checks. Run the network check against a fresh local server with temporary data. It creates twelve guest accounts and a match record, so use a dedicated test file.
+
+```sh
+npm run build:online
+PORT=5193 MP_DATA_FILE=data/battle-test.json npm run start:online
+# From another terminal
+PORT=5193 node scripts/check-battle.cjs
+```
+
+The network check joins twelve Socket.IO clients, compares shared state, reconnects a player, withdraws ten players, resolves a two-player firefight and reads back the winner's profile. This exercises a single room. It does not measure how many simultaneous rooms Render can host.
+
+## Google sign-in regression
+
+After building the online server, run `node scripts/check-google.cjs` with Playwright Chromium installed. Set `CHROMIUM_BIN` for a system Chromium executable. This starts an isolated server on localhost port 5196. The browser uses the real Supabase SDK with intercepted provider responses. The test checks the Google redirect, PKCE verifier, account profile, reload and logout. Production credentials and a real Google consent screen still require a separate live test.

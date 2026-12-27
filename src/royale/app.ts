@@ -1,3 +1,4 @@
+import { battleHUD } from './battle';
 import './style.css';
 import { io, type Socket } from 'socket.io-client';
 import {
@@ -41,7 +42,9 @@ async function start() {
   let playing = false,
     waiting = false,
     socket: Socket | undefined;
+  const hud = battleHUD((cmd) => socket?.emit('act', cmd));
   function page(id: string) {
+    hud.reset();
     playing = id === 'play';
     document.body.className = playing ? 'play' : id === 'studio' ? 'edit' : '';
     document.querySelectorAll('section').forEach((s) => (s.hidden = s.id !== id));
@@ -50,7 +53,10 @@ async function start() {
     status('');
   }
   function pending(busy: boolean) {
+    select('landing').disabled = busy || waiting;
+    if (!waiting) el('roster').hidden = true;
     queue.disabled = busy;
+    button('battle').disabled = button('training').disabled = busy || waiting;
     practice.disabled = busy || waiting;
     queue.textContent = waiting ? 'Cancel search' : 'Find duel';
   }
@@ -92,6 +98,7 @@ async function start() {
     await signOut(cfg);
     location.replace('/royale.html');
   };
+  google.hidden = !googleAvailable(cfg);
   google.disabled = false;
   guest.hidden = !cfg.guestAllowed;
   guest.disabled = false;
@@ -107,6 +114,7 @@ async function start() {
   const keys = new Set<string>(),
     actions = { blend: false, jump: false, tag: false };
   const clear = () => {
+    hud.stop();
     keys.clear();
     Object.assign(actions, { blend: false, jump: false, tag: false });
     stickX = stickY = 0;
@@ -117,29 +125,45 @@ async function start() {
     status('Checking your session…');
     try {
       const auth = await acquireSession(cfg, '');
-      if (!auth.ok) throw Error('Please sign in again.');
+      if (!auth.ok) {
+        if (auto) history.replaceState({}, '', location.pathname);
+        throw Error('Session unavailable. Please sign in again.');
+      }
       const { token, guest: isGuest } = auth.session;
       if (auto && isGuest) throw Error('Google sign-in did not complete. Please retry.');
       socket = io('/royale', {
         path: '/mp-socket',
         transports: ['websocket'],
         auth: { token },
-        reconnection: false,
+        reconnection: true,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 600,
+        reconnectionDelayMax: 2000,
+        autoConnect: false,
       });
       const client = socket;
-      if (!isGuest)
-        await watchToken(cfg, (t) => {
-          client.auth = { token: t };
-        });
+      const unwatch = isGuest
+        ? () => {}
+        : await watchToken(cfg, (t) => {
+            client.auth = { token: t };
+          });
+      client.io.on('reconnect_failed', () => {
+        unwatch();
+        status('Connection lost. Sign in to retry.');
+        guest.disabled = google.disabled = false;
+      });
       client.on('connect_error', async (e) => {
-        if (isGuest) localStorage.removeItem('fch.mp.guest');
+        if (client.active) return;
+        unwatch();
+        if (isGuest && e.message.includes('Session invalid')) localStorage.removeItem('fch.mp.guest');
         status(e.message);
         guest.disabled = google.disabled = false;
       });
       client.on('disconnect', () => {
         page('home');
-        status('Disconnected. Sign in to rejoin.');
-        guest.disabled = google.disabled = false;
+        if (!client.active) unwatch();
+        status(client.active ? 'Reconnecting…' : 'Disconnected. Sign in to rejoin.');
+        guest.disabled = google.disabled = client.active;
         waiting = false;
         clear();
       });
@@ -175,18 +199,39 @@ async function start() {
         pending(false);
         status(msg);
       });
-      client.on('queued', () => {
+      client.on('queued', (lobby) => {
         waiting = true;
+        if (lobby?.roster) {
+          el('roster').hidden = false;
+          el('roster').textContent = lobby.roster
+            .map(
+              (p: { username: string; level: number; rank: string }) =>
+                p.username + ' · Lv ' + p.level + ' · ' + p.rank + ' ✓ Ready',
+            )
+            .join('\n');
+        }
         pending(false);
-        status('Searching for a second guest…');
+        status(
+          lobby
+            ? 'Battle Royale · ' +
+                lobby.count +
+                '/12 · ' +
+                (lobby.seconds ? 'Starts in ' + lobby.seconds + 's' : 'Waiting for another guest…')
+            : 'Searching for a second guest…',
+        );
       });
       client.on('frame', (f: Frame) => {
+        if (f.battle && !playing) el('lesson').hidden = true;
         if (!playing) {
           page('play');
           clear();
           waiting = false;
         }
         scene.update(f);
+        if (f.battle) {
+          hud.render(f, scene.yaw);
+          return;
+        }
         const p = f.self;
         const location = p.z > 11 ? 'Gardens' : Math.abs(p.x) > 6 ? 'Market' : 'Promenade';
         el('clock').textContent =
@@ -237,23 +282,27 @@ async function start() {
           ' · ' +
           (r.score / hz).toFixed(1) +
           's in cover. ' +
-          (r.title === 'Rehearsal ended'
-            ? r.score >= 10 * hz
-              ? 'Goal reached!'
-              : 'Try for 10s next time.'
-            : r.saved
-              ? 'Result saved.'
-              : r.title === 'Victory' || r.title === 'Defeat' || r.title === 'Draw'
-                ? 'Result could not be saved.'
-                : '');
+          (r.training
+            ? ''
+            : r.title === 'Rehearsal ended'
+              ? r.score >= 10 * hz
+                ? 'Goal reached!'
+                : 'Try for 10s next time.'
+              : r.saved
+                ? 'Result saved.'
+                : r.title === 'Victory' || r.title === 'Defeat' || r.title === 'Draw'
+                  ? 'Result could not be saved.'
+                  : '');
       });
+      client.connect();
     } catch (e) {
       status(e instanceof Error ? e.message : 'Connection failed');
       guest.disabled = google.disabled = false;
     }
   }
   guest.onclick = () => void enter();
-  function join(solo: boolean) {
+  function join(solo: boolean, mode?: 'battle' | 'training') {
+    if (mode) hud.unlock();
     if (waiting) {
       socket?.emit('leave');
       waiting = false;
@@ -263,12 +312,21 @@ async function start() {
     }
     pending(true);
     status('Saving outfit…');
-    socket?.emit('join', { username: name.value.trim(), ...look(), practice: solo });
+    socket?.emit('join', {
+      username: name.value.trim(),
+      ...look(),
+      practice: solo,
+      mode,
+      landing: mode ? select('landing').selectedIndex : undefined,
+    });
   }
+  el('battle').onclick = () => join(false, 'battle');
+  el('training').onclick = () => join(false, 'training');
   queue.onclick = () => join(false);
   practice.onclick = () => join(true);
   el('leave').onclick = () => socket?.emit('leave');
   el('again').onclick = () => socket?.emit('refresh');
+  let seq = 0;
   let stickX = 0,
     stickY = 0;
   const pad = el('pad');
@@ -295,6 +353,10 @@ async function start() {
     py = e.clientY;
   };
   canvas.onpointermove = (e) => {
+    if (hud.active && e.pointerType === 'mouse') {
+      scene.rotate(e.movementX, e.movementY);
+      return;
+    }
     if (canvas.hasPointerCapture(e.pointerId)) {
       scene.rotate(e.clientX - px, e.clientY - py);
       px = e.clientX;
@@ -329,19 +391,30 @@ async function start() {
     const k = Math.max(1, Math.hypot(x, z)),
       s = Math.sin(scene.yaw),
       c = Math.cos(scene.yaw);
-    socket?.volatile.emit('move', {
+    if (hud.active) {
+      scene.zoom(hud.zoom);
+    }
+    const controls = {
+      seq: ++seq,
       ...idle,
       ...actions,
       tag: actions.tag || keys.has('KeyF'),
       x: (x * c + z * s) / k,
       z: (z * c - x * s) / k,
       run: keys.has('ShiftLeft') || keys.has('ShiftRight'),
-    });
+    };
+    if (hud.active) scene.predict(controls);
+    socket?.volatile.emit('move', controls, hud.active ? hud.aim(scene.yaw, scene.slope) : null);
     actions.blend = actions.jump = actions.tag = false;
   }, 1000 / hz);
   status(
     googleAvailable(cfg) ? '' : 'Google sign-in is not configured. Guest progress may reset on deployment.',
   );
+  if (new URLSearchParams(location.search).has('error') || location.hash.includes('error=')) {
+    history.replaceState({}, '', location.pathname);
+    status('Google sign-in was cancelled or failed. Retry to continue.');
+    return;
+  }
   if (
     googleAvailable(cfg) &&
     (location.search.includes('code=') || Object.keys(localStorage).some((k) => k.endsWith('-auth-token')))
