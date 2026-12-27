@@ -6,6 +6,8 @@
  * (it is the same 10,700-person town the offline game builds) and it happens behind a progress bar.
  */
 import type { ChatLine, MatchEnd, PlayerProfile, RoomState, RoundEnd, RoundStart, RoundTarget, SessionOk } from '../../shared/mp';
+import { isGraphicsError, reloadUrl } from '../render/gpu';
+import { graphicsBanner, graphicsCard } from '../ui/graphics';
 import { type AppState, mountApp } from './app';
 import { type MpConfigResponse, acquireSession, loadConfig, rememberName, signOut, watchToken } from './session';
 import { MpSocket, ServerClock } from './net';
@@ -140,6 +142,19 @@ async function start(): Promise<void> {
       card: { id: ok.profile.id, username: ok.profile.username, level: ok.profile.level, rank: ok.profile.rank, avatar: ok.profile.avatar, nameplate: ok.profile.nameplate },
     });
   } catch (error) {
+    /* the one failure the player can actually do something about: no WebGL, or a browser that has
+     * blocked new contexts for this page. Say what to change instead of showing a stack trace. */
+    if (isGraphicsError(error)) {
+      boot.hidden = true;
+      graphicsCard({
+        title: 'This browser will not draw the festival',
+        detail: 'Online play needs the 3D town, and this browser refused to create a WebGL context for this page.',
+        advice: error instanceof Error && 'advice' in error ? String((error as { advice: unknown }).advice) : undefined,
+        primary: { label: 'Try again with lighter graphics', run: () => location.assign(reloadUrl('low')) },
+        secondaryHref: { label: 'Play the offline game instead', href: './index.html' },
+      });
+      return;
+    }
     fail('The town could not be built', error instanceof Error ? error.message : 'Unknown error', { label: 'Try again', run: () => location.reload() });
     return;
   }
@@ -164,6 +179,14 @@ async function start(): Promise<void> {
       void signOut(cfg).then(() => location.reload());
     },
   });
+
+  /* GPU trouble is not fatal here: a lost context comes back on its own, so tell the player and let
+   * the match carry on rather than dropping them out of the room. */
+  const banner = graphicsBanner(() => location.assign(reloadUrl(null)));
+  activeScene.onContextEvent = (event) => {
+    if (event === 'lost') banner.lost('The graphics context was reset — the town will redraw if the browser gives it back.');
+    else banner.restored();
+  };
 
   activeScene.onLocalPose = (pose) => socket.emit('hub:pose', pose);
   activeScene.onOnlineClaim = (person) => socket.emit('find:claim', { person });

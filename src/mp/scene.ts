@@ -77,6 +77,8 @@ export interface MpScene {
   onOnlineClaim: ((person: number) => void) | null;
   setReducedMotion(on: boolean): void;
   setQuality(quality: QualityName): void;
+  /** GPU trouble: the browser took the context away, or gave it back */
+  onContextEvent: ((event: 'lost' | 'restored', losses: number) => void) | null;
   dispose(): void;
 }
 
@@ -89,6 +91,10 @@ export async function createScene(options: {
 }): Promise<MpScene> {
   const engine = new Engine(options.host);
   const game = new Game(engine);
+  /* forwarded to whoever mounts the scene; see MpScene.onContextEvent */
+  let contextHandler: ((event: 'lost' | 'restored', losses: number) => void) | null = null;
+  engine.onContextLost = (losses) => contextHandler?.('lost', losses);
+  engine.onContextRestored = () => contextHandler?.('restored', engine.contextLosses);
   /* the Game constructor claims taps for solo play; remember it and hand it back for hunts */
   const huntTap = engine.rig.onTap;
   engine.rig.onTap = null;
@@ -385,6 +391,12 @@ export async function createScene(options: {
     setQuality(quality) {
       game.setQuality(quality);
     },
+    get onContextEvent() {
+      return contextHandler;
+    },
+    set onContextEvent(handler) {
+      contextHandler = handler;
+    },
     dispose() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
@@ -396,6 +408,9 @@ export async function createScene(options: {
       remotes.clear();
       localBubble.remove();
       engine.scene.remove(built.group);
+      /* release the GPU: the renderer keeps its context (and the whole 10,700-person town's buffers)
+       * alive until it is told otherwise, and a browser only hands out so many contexts per page */
+      engine.dispose();
     },
     syncSelfPose() {
       const spot = built.hero.spot;

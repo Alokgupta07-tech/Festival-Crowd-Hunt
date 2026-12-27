@@ -1,11 +1,36 @@
 import { Game, randomSeed } from './game/game';
 import { Engine } from './render/engine';
+import { isGraphicsError, reloadUrl } from './render/gpu';
+import { graphicsBanner, graphicsCard } from './ui/graphics';
 import { hudSafeInsets, mountHud } from './ui/index';
 import { debugParams } from './dev/debugParams';
 import { installDevTools } from './dev/devTools';
 import { Town } from './world/town';
 
-const engine = new Engine(document.getElementById('app') as HTMLElement);
+const host = document.getElementById('app') as HTMLElement;
+
+/* The renderer is the one thing that can fail before the game exists at all. If the browser will not
+ * give us a WebGL context, say so in words the player can act on rather than leaving the loading
+ * screen up forever. */
+let engine: Engine;
+try {
+  engine = new Engine(host);
+} catch (error) {
+  const ui = document.getElementById('ui');
+  if (ui) ui.hidden = true;
+  graphicsCard({
+    title: 'This browser will not draw the festival',
+    detail: isGraphicsError(error)
+      ? 'The 3D town needs WebGL, and this browser refused to create a graphics context for this page.'
+      : `The renderer could not start: ${error instanceof Error ? error.message : String(error)}`,
+    primary: {
+      label: 'Try again with lighter graphics',
+      run: () => location.assign(reloadUrl('low')),
+    },
+  });
+  throw error;
+}
+
 const game = new Game(engine);
 /* debugging switches only work on a developer's own machine; a public host ignores them all */
 const params = debugParams(location);
@@ -25,6 +50,13 @@ mountHud(document.getElementById('ui') as HTMLElement, game);
 const pinned = params.get('quality');
 if (pinned === 'low' || pinned === 'medium' || pinned === 'high') game.setQuality(pinned);
 game.hudBlocks = () => hudSafeInsets().blocks;
+
+/* A driver reset or GPU memory pressure can take the context away mid-game. Tell the player, and let
+ * the browser restore it: three re-initialises its own state, and the engine resumes drawing by
+ * itself. After the second loss, offer the reload that also drops the quality one notch. */
+const banner = graphicsBanner(() => location.assign(reloadUrl(engine.contextLosses > 1 ? 'low' : null)));
+engine.onContextLost = () => banner.lost('The graphics context was reset.');
+engine.onContextRestored = () => banner.restored();
 window.addEventListener('resize', () => game.recompose());
 engine.start();
 

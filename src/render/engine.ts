@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { WORLD } from '../world/layout';
 import { CameraRig } from './cameraRig';
+import { type ContextGuard, GraphicsUnavailableError, installContextGuard, suggestedQuality, webglSupport } from './gpu';
 
 export type QualityName = 'auto' | 'low' | 'medium' | 'high';
 
@@ -94,6 +95,12 @@ export class Engine {
   dynamicShadows: () => boolean = () => true;
   /** called when the adaptive controller changes the pixel ratio */
   onResolutionChange: (() => void) | null = null;
+  /** the browser took the GL context away (driver reset, GPU memory pressure, too many contexts) */
+  onContextLost: ((losses: number) => void) | null = null;
+  /** the browser gave the context back; three has re-initialised its own state by now */
+  onContextRestored: (() => void) | null = null;
+  private readonly contextGuard: ContextGuard;
+  private suspended = false;
   private readonly rafMs = new Float32Array(SAMPLE_CAP);
   private readonly cpuMs = new Float32Array(SAMPLE_CAP);
   private readonly drawSamples = new Uint16Array(SAMPLE_CAP);
@@ -118,7 +125,19 @@ export class Engine {
   private pickBuffer = new Uint8Array(4);
 
   constructor(private readonly container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    /* A browser that has blocked WebGL for this page throws here ("Error creating WebGL context")
+     * after logging its own console line. Catching it is what lets the page explain itself instead of
+     * leaving a white screen behind the loading UI. */
+    try {
+      this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (error) {
+      const seen = webglSupport();
+      throw new GraphicsUnavailableError(
+        seen === 'none'
+          ? 'This browser would not create a WebGL context (hardware acceleration is off, the graphics driver is blocklisted, or this tab has lost too many contexts already).'
+          : `The renderer could not start: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -127,13 +146,28 @@ export class Engine {
     this.scene.background = new THREE.Color('#EEF3F4');
     container.appendChild(this.renderer.domElement);
     this.rig = new CameraRig(this.renderer.domElement, WORLD);
+    /* Three re-initialises its GL state on `webglcontextrestored`; all we owe the game is to stop
+     * drawing while it is gone and to redraw the shadow map once it is back. */
+    this.contextGuard = installContextGuard(this.renderer.domElement, {
+      onLost: (losses) => {
+        this.suspended = true;
+        this.onContextLost?.(losses);
+      },
+      onRestored: () => {
+        this.suspended = false;
+        this.shadowDirty = true;
+        this.invalidate();
+        this.onContextRestored?.();
+      },
+    });
     this.rig.onInteract = () => this.invalidate();
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
     this.sun.shadow.radius = 2.2;
     this.scene.add(this.hemi, this.sun, this.sun.target);
-    this.setQuality('medium');
+    /* phones and small windows start light; see suggestedQuality() */
+    this.setQuality(suggestedQuality());
     const signal = this.abort.signal;
     window.addEventListener('resize', () => this.resize(), { signal });
     document.addEventListener(
@@ -163,6 +197,11 @@ export class Engine {
     this.cleanWindows = 0;
     this.windowFrames = 0;
     this.slowFrames = 0;
+  }
+
+  /** How many times this canvas has lost its context since the page loaded. */
+  get contextLosses(): number {
+    return this.contextGuard.losses;
   }
 
   get qualityName(): QualityName {
@@ -204,6 +243,11 @@ export class Engine {
     if (!this.running) return;
     requestAnimationFrame(this.tick);
     if (document.hidden) {
+      this.last = 0;
+      return;
+    }
+    /* nothing can be drawn into a lost context: keep the loop cheap and the play clock honest */
+    if (this.suspended) {
       this.last = 0;
       return;
     }
@@ -498,10 +542,16 @@ export class Engine {
   dispose(): void {
     this.running = false;
     this.abort.abort();
+    this.contextGuard.dispose();
     this.rig.dispose();
     this.pickTarget?.dispose();
+    this.pickTarget = null;
     this.sun.shadow.map?.dispose();
     this.renderer.dispose();
+    /* `dispose()` frees three's own objects but leaves the GL context alive until the GC feels like
+     * it. Handing it back immediately is what keeps a page that mounts several engines from running
+     * into the browser's per-page context limit — the failure this whole file is now defensive about. */
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

@@ -115,6 +115,25 @@ curl -sI https://YOUR-HOST/mp.html | grep -i content-security-policy   # present
 
 Then open `/mp.html` in two browser windows, press **Quick match** in both, ready up, and hide.
 
+## 3a. When a browser refuses to draw: WebGL
+
+The town is 10,700 instanced people, so it needs WebGL. Two failures are worth knowing about because
+players will report them as "the game is broken":
+
+| Console line | What it means | What the page now does |
+| --- | --- | --- |
+| `THREE.WebGLRenderer: A WebGL context could not be created` | hardware acceleration off, GPU blocklisted, or the tab has hit the browser's limit on lost contexts | replaces the page with a card naming the setting to change, plus **Try again with lighter graphics** (`?quality=low`) |
+| `A WebGL context could not be created. Reason: Web page caused context loss and was blocked` | Chrome stopped handing out contexts to *this tab* after repeated losses — usually GPU memory pressure on a phone | same card; a fresh tab or closing other 3D tabs clears it, and the light tier is what stops it recurring |
+
+A context lost *while playing* is different: the browser usually gives it back. The game stops drawing,
+shows a one-line banner with **Reload**, and resumes by itself on `webglcontextrestored`.
+
+Devices start on the light tier (1× pixel ratio, 1024² shadow map) when they look small or weak —
+`(pointer: coarse)`, a window under 700 px, `deviceMemory ≤ 4` or `hardwareConcurrency ≤ 4`. Force a
+tier with `?quality=low|medium|high`; the adaptive controller still adjusts the pixel ratio at runtime.
+`Engine.dispose()` also calls `forceContextLoss()`, so a page that mounts several engines cannot run
+into the per-page context limit.
+
 ## 4. Environment variables
 
 Every switch is documented in [`.env.example`](../.env.example). The ones that matter in production:
