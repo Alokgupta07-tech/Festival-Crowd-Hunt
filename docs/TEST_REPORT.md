@@ -11,3 +11,7 @@ Node 24.22.3 and npm ci from the existing lockfile. The original online producti
 - Both migrations ran in temporary local PostgreSQL via PGlite 0.6.4 with simulated Supabase roles and auth schema. Submitting one UUID twice left one match per player, one win, 50 and 15 XP respectively. Anonymous finish_duel execution and authenticated profile UPDATE privileges were false. This check does not exercise PostgREST or hosted OAuth.
 - Real account tests, full Classic browser regression, physical mobile and desktop frame rates, production art, reconnect recovery and load capacity remain unverified. Guest files are ephemeral on free Render.
 - Local Chromium rendered the wardrobe and rehearsal. The initial two-browser pass exposed a timing error where repeated F presses could indefinitely extend the cooldown. The server now ignores early presses while the cooldown is active. Holding F retries the action. The Playwright regression is tests/e2e/royale.spec.ts.
+
+## Player motion
+
+The motion regression loads the shipped GLB and measures deformed shoe vertices at 60 samples per second. It checks walking contact, sprint clearance, jump recovery, mask attachment and angle wrapping. Run `npm test -- tests/unit/royale-motion.test.ts`. These checks measure vertical clearance only. They do not guarantee zero sliding, accurate animation on uneven terrain or physical-device frame rates. Visitors retain their authored walking clip.
