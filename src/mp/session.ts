@@ -11,6 +11,8 @@
  *
  * The token lives in localStorage so a reload keeps the same guest, and is refreshed on demand.
  */
+import { staticBuild } from '../ui/env';
+
 export interface MpConfigResponse {
   readonly multiplayer: boolean;
   readonly protocol: number;
@@ -40,8 +42,14 @@ export async function loadConfig(): Promise<MpConfigResponse | null> {
   }
 }
 
-/** Is this page being served by a multiplayer server at all? Used to hide the menu link. */
+/**
+ * Is this page being served by a multiplayer server at all? Used to hide the online entry point.
+ *
+ * A static build (GitHub Pages, a plain file host) has no server by construction, so ask nothing:
+ * the probe would only fill the console with a 404 for a page that cannot work anyway.
+ */
 export async function multiplayerAvailable(): Promise<boolean> {
+  if (staticBuild) return false;
   const cached = await loadConfig();
   return cached !== null;
 }
