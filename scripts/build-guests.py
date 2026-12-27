@@ -26,7 +26,7 @@ def vertex(p,part,a,b=0,w=0):
         a,b,w = b,pelvis,min(1,(p[1]-.73)/.15)
     points.append(p)
     parts.append([part,0])
-    joints.append([a,b,0,0])
+    joints.append([a if w < 1 else 0, b if w > 0 else 0, 0, 0])
     weights.append([1-w,w,0,0])
     return len(points)-1
 
@@ -103,6 +103,7 @@ views,accessors=[],[]
 def add(arr,kind,fmt='f'):
     a=np.array(arr,dtype='<f4' if fmt=='f' else '<u2')
     views.append(dict(buffer=0,byteOffset=len(data),byteLength=a.nbytes))
+    if kind != "MAT4": views[-1]["target"] = 34963 if kind == "SCALAR" else 34962
     data.extend(a.tobytes())
     data.extend(bytes(-len(data)%4))
     acc=dict(bufferView=len(views)-1,componentType=5126 if fmt=='f' else 5123,count=len(a),type=kind)
