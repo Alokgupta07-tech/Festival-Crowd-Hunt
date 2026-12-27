@@ -8,7 +8,7 @@ import {
   signOut,
   watchToken,
 } from '../mp/session';
-import { colors, duration, hz, idle, nearby, type Look, type Frame } from '../../shared/royale';
+import { colors, duration, hz, idle, nearestGuest, visitor, blendRange, type Look, type Frame } from '../../shared/royale';
 import { createScene } from './scene';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -70,6 +70,7 @@ async function start() {
       status('Google sign-in failed. Try again.');
     }
   };
+  let rehearsing = false;
   const keys = new Set<string>(),
     actions = { blend: false, jump: false, tag: false };
   const clear = () => {
@@ -163,17 +164,34 @@ async function start() {
           's';
         button('tag').disabled = p.tagReady > f.tick || f.practice;
         button('tag').textContent = p.tagReady > f.tick ? 'Wait' : 'Tag';
-        const close = nearby(p, f.tick, f.seed) >= 0;
-        el('hint').textContent =
-          p.cover >= 0
-            ? 'Blended · move to leave cover'
-            : p.ready > f.tick
-              ? 'Blend ready in ' + Math.ceil((p.ready - f.tick) / hz) + 's'
-              : close
-                ? 'Stand still and press B or Blend'
-                : f.practice
-                  ? 'Walk up to a guest using WASD or the pad'
-                  : 'Tag a rival within 2.5 m or win on cover time';
+        rehearsing = f.practice;
+        el('lesson').hidden = !rehearsing;
+        el('tag').hidden = rehearsing;
+        el('tagHelp').hidden = rehearsing;
+        const guest = nearestGuest(p, f.tick, f.seed);
+        const close = guest.metres < blendRange;
+        const covered = p.cover >= 0;
+        if (rehearsing) {
+          const seconds = p.score / hz;
+          el('objective').textContent = seconds >= 10 ? 'Goal reached · keep practising' : 'Goal · earn 10s in cover';
+          (el('progress') as HTMLProgressElement).value = Math.min(10, seconds);
+          el('bearing').hidden = covered || close;
+          if (!covered && !close) {
+            const target = visitor(guest.id, f.tick, f.seed);
+            const angle = Math.atan2(target.x - p.x, p.z - target.z) + scene.yaw;
+            el('needle').style.transform = 'rotate(' + angle + 'rad)';
+            el('metres').textContent = guest.metres.toFixed(1) + ' m to guest';
+          }
+        }
+        el('hint').textContent = covered
+          ? 'Blended · ' + Math.ceil((p.until - f.tick) / hz) + 's left · move to leave'
+          : p.ready > f.tick
+            ? 'Blend ready in ' + Math.ceil((p.ready - f.tick) / hz) + 's'
+            : close
+              ? 'Stop beside the guest and press B or Blend'
+              : rehearsing
+                ? 'Follow the arrow using WASD or the pad'
+                : 'Tag a rival within 2.5 m or win on cover time';
       });
       client.on('result', (r) => {
         page('report');
@@ -184,7 +202,7 @@ async function start() {
           ' · ' +
           (r.score / hz).toFixed(1) +
           's in cover. ' +
-          (r.saved
+          (r.title === "Rehearsal ended" ? (r.score >= 10 * hz ? 'Goal reached!' : 'Try for 10s next time.') : r.saved
             ? 'Result saved.'
             : r.title === 'Victory' || r.title === 'Defeat' || r.title === 'Draw'
               ? 'Result could not be saved.'

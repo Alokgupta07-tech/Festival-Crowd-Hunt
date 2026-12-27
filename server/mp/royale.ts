@@ -202,6 +202,7 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
       const [a, b] = players;
       for (const s of players) {
         if (Date.now() - s.last > 500) s.keys = { ...idle };
+        if (!b) s.keys.tag = false;
         step(s.body, s.keys, tick, seed, (s === a ? b : a)?.body.cover);
       }
       const hits = players.filter((s, i) => s.keys.tag && b && canTag(s.body, players[1 - i].body, tick));

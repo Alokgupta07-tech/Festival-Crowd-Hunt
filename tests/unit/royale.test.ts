@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { canTag, free, hz, idle, input, spawn, step, visitor, visitors, wardrobe } from '../../shared/royale';
+import { nearestGuest, nearby, canTag, free, hz, idle, input, spawn, step, visitor, visitors, wardrobe } from '../../shared/royale';
 const look = { shirt: 'coral', pants: 'blue' } as const;
 it('keeps visitor routes out of scenery', () => {
   for (let i = 0; i < visitors; i++)
@@ -42,4 +42,14 @@ it('requires proximity, protects cover and enforces a cooldown', () => {
   expect(canTag(b, a, 3)).toBe(true);
   step(a, { ...idle, blend: true }, 4, 0);
   expect(a.cover).toBe(-1);
+});
+
+it('guides a distant player without granting cover or choosing an occupied guest', () => {
+  const start = spawn(0, look);
+  const { id, metres } = nearestGuest(start, 12, 97);
+  expect(metres).toBeGreaterThan(1.85);
+  expect(nearby(start, 12, 97)).toBe(-1);
+  const target = visitor(id, 12, 97);
+  expect(nearby(target, 12, 97)).toBe(id);
+  expect(nearby(target, 12, 97, id)).not.toBe(id);
 });

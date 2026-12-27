@@ -74,8 +74,8 @@ export function spawn(side: number, look: Look) {
 }
 export type Body = ReturnType<typeof spawn>;
 export type Frame = { tick: number; seed: number; self: Body; rival: Body | null; practice: boolean };
-export function nearby(p: Point, tick: number, seed: number, occupied = -1) {
-  let best = 1.85,
+export function nearestGuest(p: Point, tick: number, seed: number, occupied = -1) {
+  let best = Infinity,
     id = -1;
   for (let i = 0; i < visitors; i++) {
     const d = distance(p, visitor(i, tick, seed));
@@ -84,7 +84,12 @@ export function nearby(p: Point, tick: number, seed: number, occupied = -1) {
       id = i;
     }
   }
-  return id;
+  return { id, metres: best };
+}
+export const blendRange = 1.85;
+export function nearby(p: Point, tick: number, seed: number, occupied = -1) {
+  const guest = nearestGuest(p, tick, seed, occupied);
+  return guest.metres < blendRange ? guest.id : -1;
 }
 export function step(p: Body, key: Input, tick: number, seed: number, occupied = -1) {
   const len = Math.hypot(key.x, key.z);

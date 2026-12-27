@@ -42,6 +42,13 @@ it('filters hidden transforms, validates the duel and commits exactly one result
     const b = connect(mintGuestToken(cfg, 'Ben').token);
     await wait(b, 'profile');
     const joinData = { shirt: 'blue', pants: 'ink', practice: false };
+    a.emit('join', { ...joinData, username: 'Alice', practice: true });
+    await wait(a, 'frame');
+    a.emit('move', { ...idle, tag: true });
+    await wait(a, 'frame');
+    expect((await wait<Frame>(a, 'frame')).self.tagReady).toBe(0);
+    a.emit('leave');
+    await wait(a, 'result');
     a.emit('join', { ...joinData, username: 'Alice' });
     await wait(a, 'queued');
     b.emit('join', { ...joinData, username: 'alice' });

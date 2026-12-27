@@ -62,10 +62,15 @@
     </main>
     <aside hidden>
       <div id="clock"></div>
+      <div id="lesson" hidden>
+        <div id="objective"></div>
+        <progress id="progress" aria-label="Rehearsal cover goal" max="10" value="0"></progress>
+        <div id="bearing"><span id="needle" aria-hidden="true">↑</span> <span id="metres"></span></div>
+      </div>
       <div id="hint"></div>
       <button id="leave">Leave</button>
       <footer>
-        <span>WASD move · Drag or arrows to look · Shift sprint · Space jump · B blend · F tag</span>
+        <span>WASD move · Drag or arrows to look · Shift sprint · Space jump · B blend<b id="tagHelp"> · F tag</b></span>
         <div id="pad">✥</div>
         <button id="jump">Jump</button><button id="run">Sprint</button><button id="blend">Blend</button
         ><button id="tag">Tag</button>

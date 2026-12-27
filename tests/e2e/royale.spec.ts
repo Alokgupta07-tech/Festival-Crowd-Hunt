@@ -19,6 +19,9 @@ test('two separate guests complete a duel and restore the result', async ({ brow
       await page.selectOption('#coat', 'sage');
       await page.click('#practice');
       await expect(page.locator('#clock')).toContainText('Cover', { timeout: 30000 });
+      await expect(page.locator('#objective')).toContainText('10s');
+      await expect(page.locator('#metres')).toContainText('m to guest');
+      await expect(page.locator('#tag')).toBeHidden();
       await page.click('#leave');
       await page.click('#again');
     }
@@ -26,6 +29,8 @@ test('two separate guests complete a duel and restore the result', async ({ brow
     if (!i) await expect(page.locator('#queue')).toHaveText('Cancel search', { timeout: 30000 });
   }
   const [a, b] = pages;
+  await expect(a.locator('#lesson')).toBeHidden();
+  await expect(a.locator('#tag')).toBeVisible({ timeout: 30000 });
   for (const page of pages) await expect(page.locator('#clock')).toContainText('Cover', { timeout: 30000 });
   // Spawn points face one another. Approach and repeatedly try a close-range tag.
   await a.bringToFront();
