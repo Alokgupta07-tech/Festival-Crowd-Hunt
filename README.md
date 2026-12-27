@@ -6,6 +6,8 @@ Development milestone for the original Festival Crowd Hunt repository. The onlin
 
 Run `npm ci && npm run build:online && npm run start:online` with Node 22.14 or 24. Open http://localhost:8080/ in separate browser profiles for two identities. For Vite development use /royale.html. See [deployment](docs/DEPLOYMENT.md) for account configuration.
 
+In Face view, rotate the guest to inspect the freckled skin, moving hair strands and prerecorded facial expressions. See the [asset registry](docs/ASSET_LICENSES.md) for sources and rebuild instructions.
+
 Choose a build, face, skin tone, hairstyle, outfit and colours. Builds are cosmetic and share movement and tag rules. Use Face view to inspect the mask or drag to rotate. Joining a rehearsal or duel saves the outfit to the current profile. Walk with WASD, drag or use the arrow keys to look around, hold Shift to sprint and press Space to jump. Stop beside a visitor and press B to follow for up to eight seconds. Move to leave cover. Tag an exposed rival with F within 2.5 metres or accumulate the most cover over 90 seconds. Rehearsals and interrupted duels do not count.
 
 ## Classic mode

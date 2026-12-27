@@ -1,3 +1,4 @@
+import { Strands } from './strands';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -55,19 +56,23 @@ const cuts = [0, 1, 2, 3].map(cut);
 const tones = [0x211619, 0x643120, 0x16141b, 0xc28b56].map(
   (color) => new T.MeshStandardMaterial({ color, roughness: 0.72 }),
 );
-export function hairFor(mesh: T.SkinnedMesh) {
+export function hairFor(mesh: T.SkinnedMesh, detailed = false) {
   const hair = new T.Mesh(cuts[0], tones[0]);
   hair.position.y = -0.019;
   mesh.skeleton.getBoneByName('Head')!.add(hair);
+  const strands = detailed ? new Strands() : null;
+  if (strands) hair.add(strands.lines);
   let spring = new HairSpring();
   return {
     update(dt: number, turn: number, speed: number, vertical: number, reset: boolean) {
       if (reset) spring = new HairSpring();
       spring.step(dt, turn, speed, vertical);
+      strands?.update(dt, turn, speed, vertical, reset);
       hair.morphTargetInfluences![0] = spring.sway;
       hair.morphTargetInfluences![1] = spring.lift;
     },
     style(style: number) {
+      strands?.groom(style);
       hair.geometry = cuts[style];
       hair.material = tones[style];
     },

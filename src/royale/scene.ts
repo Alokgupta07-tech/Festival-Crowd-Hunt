@@ -1,3 +1,5 @@
+import freckles from './freckles.jpg';
+import { captureMap } from './appearance';
 import { complexion, expression, proportions, skinTexture } from './appearance';
 import { hairFor } from './hair';
 import { fitMask } from './mask';
@@ -186,11 +188,14 @@ export async function createScene() {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(53, 1, 0.05, 120);
-  const [rig, env, paving] = await Promise.all([
+  const [rig, env, paving, faceMap] = await Promise.all([
     new GLTFLoader().loadAsync(model),
     new HDRLoader().loadAsync(sky),
     new T.TextureLoader().loadAsync(cobbles),
+    new T.TextureLoader().loadAsync(freckles),
   ]);
+  faceMap.flipY = false;
+  faceMap.colorSpace = T.SRGBColorSpace;
   env.mapping = T.EquirectangularReflectionMapping;
   scene.background = env;
   scene.environmentIntensity = 0.55;
@@ -217,21 +222,25 @@ export async function createScene() {
   plaza(scene);
   const shadowMat = new T.MeshBasicMaterial({ map: radial(false), transparent: true, depthWrite: false });
   const suit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
+  const capture = { value: captureMap() };
   const elapsed = { value: 0 };
   const skinMap = { value: skinTexture() };
   suit.onBeforeCompile = (shader) => {
     shader.uniforms.elapsed = elapsed;
+    shader.uniforms.capture = capture;
+    shader.uniforms.faceMap = { value: faceMap };
     shader.uniforms.skinMap = skinMap;
     shader.vertexShader =
-      'uniform float elapsed; varying vec4 garment;\n' +
+      'attribute vec2 headUV; varying vec2 faceUV; uniform sampler2D capture; uniform float elapsed; varying vec4 garment;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + expression);
     shader.fragmentShader =
-      'uniform sampler2D skinMap; varying vec4 garment;\n' +
+      'varying vec2 faceUV; uniform sampler2D faceMap; uniform sampler2D skinMap; varying vec4 garment;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
       vec2 skinUV=(garment.xy+vec2(garment.z*.26,garment.z*.08))*5.;
       vec3 detail = texture2D(skinMap,skinUV).rgb;
+      vec3 albedo=texture2D(faceMap,faceUV).rgb;
       float h = garment.y;
       float side = abs(garment.x);
       bool front = garment.z > 0.04;
@@ -280,6 +289,7 @@ export async function createScene() {
     const base = mesh.geometry;
     const pos = base.getAttribute('position');
     const geo = base.clone();
+    geo.setAttribute('headUV', geo.getAttribute('uv1'));
     const out = geo.getAttribute('position');
     const rgb = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
     geo.setAttribute('color', rgb);
@@ -352,7 +362,7 @@ export async function createScene() {
     body.updateMatrixWorld(true);
     const mask = fitMask(mesh);
     const animate = playerMotion(mesh, !player);
-    const hair = hairFor(mesh);
+    const hair = hairFor(mesh, player);
     const dress = tailor(mesh, hair.style, sequence++ * 1.371);
     let prevHeight = 0;
     const shade = new T.Mesh(new T.PlaneGeometry(1.6, 1.1), shadowMat);

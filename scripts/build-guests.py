@@ -86,16 +86,21 @@ for side,s in [('L',1),('R',-1)]:
 
 # Extract only the face, scalp, jaw and eyes. The neck overlaps the collar.
 verts,ids=[],{}
+coords=[]
+face_uv=[[0,0]]*len(points)
 for line in source.decode().splitlines():
     if line.startswith('v '): verts.append(list(map(float,line.split()[1:])))
+    if line.startswith('vt '): coords.append(list(map(float,line.split()[1:3])))
     if line.startswith('g '): group=line.split()[1]
     if not line.startswith('f ') or group not in ('body','helper-l-eye','helper-r-eye'): continue
-    idx=[int(t.split('/')[0])-1 for t in line.split()[1:]]
-    if min(verts[i][1] for i in idx)<5.84: continue
-    for i in idx:
-        if i not in ids:
+    idx=[tuple(int(k)-1 for k in t.split('/')[:2]) for t in line.split()[1:]]
+    if min(verts[i][1] for i,j in idx)<5.84: continue
+    for i,j in idx:
+        if (i,j) not in ids:
             x,y,z=verts[i]
-            ids[i]=vertex([x*.105,1.618+(y-7.28)*.105,(z-.45)*.105],3 if group=='body' else 6,head)
+            u,v=coords[j]
+            face_uv.append([(u-.6875)/.3125,(.6875-v)/.4375] if group=="body" and u>.6875 and .25<v<.6875 else [0,0])
+            ids[i,j]=vertex([x*.105,1.618+(y-7.28)*.105,(z-.45)*.105],3 if group=='body' else 6,head)
     for i in range(2,len(idx)): faces.append([ids[idx[0]],ids[idx[i-1]],ids[idx[i]]])
 
 data=bytearray()
@@ -125,7 +130,7 @@ normal=np.zeros_like(p)
 cross=np.cross(p[f[:,1]]-p[f[:,0]],p[f[:,2]]-p[f[:,0]])
 for i in range(3): np.add.at(normal,f[:,i],cross)
 normal/=np.maximum(1e-10,np.linalg.norm(normal,axis=1)[:,None])
-attrs=dict(POSITION=add(p,'VEC3'),NORMAL=add(normal,'VEC3'),TEXCOORD_0=add(parts,'VEC2'),
+attrs=dict(POSITION=add(p,'VEC3'),NORMAL=add(normal,'VEC3'),TEXCOORD_0=add(parts,'VEC2'),TEXCOORD_1=add(face_uv,'VEC2'),
            JOINTS_0=add(joints,'VEC4','H'),WEIGHTS_0=add(weights,'VEC4'))
 prim=dict(attributes=attrs,indices=add(f.flatten(),'SCALAR','H'))
 doc=dict(asset=dict(version='2.0'),scene=0,scenes=[dict(nodes=[0,len(nodes)-1])],nodes=nodes,skins=[skin],

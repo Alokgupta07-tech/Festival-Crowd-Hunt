@@ -1,3 +1,4 @@
+import recording from './performance.json';
 import * as T from 'three';
 
 // Shoulder, waist, hip and limb proportions. Keep the head, feet and
@@ -77,34 +78,55 @@ export function skinTexture() {
   return map;
 }
 
-// Deform in bind space before skeletal skinning. UV.y staggers expressions.
+// Four RGBA rows pack 16 Face Cap weights, sampled at 30 Hz.
+export function captureMap() {
+  const map = new T.DataTexture(new Uint8Array(recording.flat()), recording[0].length / 4, 4);
+  map.minFilter = map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 export const expression = `
+faceUV=headUV;
 garment = vec4(position,uv.x);
 if ((uv.x==3.0 || uv.x==6.0) && position.z>.032 && position.y>1.49) {
-  float clock = elapsed + uv.y;
-  float side = abs(position.x);
-  float blink = 1.-smoothstep(.012,.105,abs(mod(clock,3.79)-.13));
-  float eye = 1.-smoothstep(.011,.027,length(vec2((side-.0325)*.72,position.y-1.618)));
+  float frame = mod((elapsed+uv.y)*30.,335.);
+  float u=(frame+.5)/335.;
+  float fade=smoothstep(0.,7.,min(frame,335.-frame));
+  vec4 eyes=texture2D(capture,vec2(u,.125))*fade;
+  vec4 lips=texture2D(capture,vec2(u,.375))*fade;
+  vec4 jaw=texture2D(capture,vec2(u,.625))*fade;
+  vec4 brow=texture2D(capture,vec2(u,.875))*fade;
+  float side=abs(position.x);
+  float left=step(0.,position.x);
+  float blink=smoothstep(.07,.76,mix(eyes.y,eyes.x,left));
+  float wide=mix(brow.y,brow.x,left);
+  float eye=1.-smoothstep(.011,.027,length(vec2((side-.0325)*.72,position.y-1.618)));
   if (uv.x==6.) {
     transformed.y=mix(position.y,1.616,blink);
     transformed.z-=blink*.016;
-    garment.x-=.0028*tanh(4.*sin(clock*1.67));
   } else {
-    transformed.y+=eye*blink*(1.616-position.y);
+    transformed.y+=eye*(blink-.25*wide)*(1.616-position.y);
     transformed.z+=eye*blink*.003;
-    float smile=smoothstep(.15,.94,sin(clock*1.09));
-    float lips=1.-smoothstep(.004,.026,length(vec2(side-.021,position.y-1.538)));
-    transformed.y+=smile*lips*.005;
-    transformed.x+=sign(position.x)*smile*lips*.002;
-    transformed.y+=.002*sin(clock*1.7)*(1.-smoothstep(.005,.018,abs(position.y-1.645)));
+    float smile=mix(lips.y,lips.x,left)-mix(lips.w,lips.z,left);
+    float corner=1.-smoothstep(.004,.026,length(vec2(side-.021,position.y-1.538)));
+    float mouth=1.-smoothstep(.01,.036,length(vec2(side,position.y-1.538)));
+    transformed.y+=smile*corner*.007;
+    transformed.x+=sign(position.x)*smile*corner*.004-jaw.x*mouth*position.x*.31;
+    transformed.z+=jaw.x*mouth*.008;
+    transformed.y-=max(0.,eyes.w-jaw.y)*.012*(1.-smoothstep(1.531,1.546,position.y));
+    transformed.z+=jaw.z*.006*(1.-smoothstep(.012,.039,length(vec2(side-.045,position.y-1.574))));
+    transformed.y+=jaw.w*.003*(1.-smoothstep(.009,.026,length(vec2(side,position.y-1.575))));
+    transformed.y+=(eyes.z*.006-mix(brow.w,brow.z,left)*.005)*(1.-smoothstep(.005,.019,abs(position.y-1.645)));
   }
 }`;
 export const complexion = `
   float cheek=1.-smoothstep(.006,.042,length(vec2(side-.047,h-1.586)));
-  diffuseColor.rgb *= vec3(1.+.085*cheek,1.-.075*cheek,1.-.051*cheek);
-  diffuseColor.rgb *= 1.+(detail.r-.5)*.29+(detail.g-.5)*.085-detail.b*(.13+.38*cheek);
-  float lip=1.-smoothstep(.007,.013,length(vec2(side*.43,h-1.538)));
-  diffuseColor.rgb *= mix(vec3(1.),vec3(.88,.43,.46),lip);
+  vec3 pigment=clamp(albedo/vec3(.69,.39,.247),vec3(.09),vec3(1.7));
+  float coverage=smoothstep(.0,.04,min(faceUV.x,faceUV.y))*smoothstep(1.49,1.53,h);
+  diffuseColor.rgb*=mix(vec3(1.),pigment,coverage*.93);
+  diffuseColor.rgb*=vec3(1.+.065*cheek,1.-.035*cheek,1.-.025*cheek);
+  diffuseColor.rgb*=1.+(detail.r-.5)*.16+(detail.g-.5)*.075-detail.b*.12;
   float brow=1.-smoothstep(.001,.005,abs(h-1.643+.36*abs(side-.034)));
-  diffuseColor.rgb *= 1.-.69*brow*smoothstep(.009,.022,side)*(1.-smoothstep(.043,.063,side));
+  diffuseColor.rgb*=1.-.69*brow*smoothstep(.009,.022,side)*(1.-smoothstep(.043,.063,side));
 `;
