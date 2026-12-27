@@ -41,6 +41,16 @@ export function createHowToPlay(ctx: HudContext): HudPart {
   const modeGroup = el('div', { className: 'fch-modes', attrs: { role: 'group', 'aria-label': 'Players' } }, modeButtons);
 
   const start = el('button', { className: 'fch-btn fch-btn-primary fch-howto-start', text: 'Start', attrs: { type: 'button' } });
+  /* Offered only by a server that answers /api/mp/config: the published static site has no server,
+   * so nothing there links to a page that could not work. */
+  const online = el('a', { className: 'fch-howto-online', text: 'Or play online with a friend', attrs: { href: './mp.html' } });
+  online.hidden = true;
+  void import('../mp/session')
+    .then((m) => m.multiplayerAvailable())
+    .then((available) => {
+      online.hidden = !available;
+    })
+    .catch(() => undefined);
   /* the classic outfit, straight from the disguise list solo play always uses */
   const classic = ctx.api.disguiseOptions[0]?.blurb ?? 'a red-and-white hooped shirt and a bobble hat';
   const card = el('div', { className: 'fch-howto-card', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'fch-howto-title' } }, [
@@ -50,6 +60,7 @@ export function createHowToPlay(ctx: HudContext): HudPart {
     modeGroup,
     el('p', { className: 'fch-howto-clock', text: 'The clock starts when you press Start.' }),
     start,
+    online,
   ]);
   /* the layer covers the whole screen so the town underneath cannot be dragged or clicked */
   const root = el('div', { className: 'fch-howto-root' }, [card]);

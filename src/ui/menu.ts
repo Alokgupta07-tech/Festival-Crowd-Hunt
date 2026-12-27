@@ -48,25 +48,9 @@ export function createMenu(ctx: HudContext, anchor: HTMLButtonElement): MenuPart
     createQualitySection(ctx),
     createPuzzleSection(ctx, () => close(true)),
   ];
-  /* Only offered when this server actually runs the multiplayer endpoints: no dead links on the
-   * published static site, which has no server at all. */
-  const online = el('div', { className: 'fch-menu-section' }, [
-    el('p', { className: 'fch-menu-title', text: 'Play with someone' }),
-    el('a', { className: 'fch-online-link', text: 'Play online — hide & seek vs a friend', attrs: { href: './mp.html' } }),
-    el('p', { className: 'fch-menu-note', text: 'Opens the online hub: quick match, private rooms, avatars and coins.' }),
-  ]);
-  online.hidden = true;
-  void import('../mp/session')
-    .then((m) => m.multiplayerAvailable())
-    .then((available) => {
-      online.hidden = !available;
-    })
-    .catch(() => undefined);
-
   panel.append(
     el('div', { className: 'fch-menu-head' }, [el('p', { className: 'fch-menu-title', text: 'Options' }), closeBtn]),
     ...parts.map((p) => p.el),
-    online,
     createLegendSection(),
   );
 

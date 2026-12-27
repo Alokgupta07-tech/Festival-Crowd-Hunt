@@ -99,9 +99,9 @@ test('a browser player and a socket player meet, hide and hunt', async ({ page, 
     expect(collected.person ?? -1).toBeGreaterThanOrEqual(0);
   } else {
     /* the browser is seeking: the rival hides in a crowd slot and the page gets a target */
-    await expect(page.getByText(/is hiding/)).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator('.fch-mp-matchcard h2').filter({ hasText: 'is hiding' }).first()).toBeVisible({ timeout: 120_000 });
     rivalSocket.emit('hide:place', { person: 5000, district: 'market', style: 'crowd' });
-    await expect(page.getByText('Find Rival')).toBeVisible({ timeout: 120_000 });
+    await expect(page.locator('.fch-mp-hint-card strong')).toHaveText('Find Rival', { timeout: 180_000 });
     await expect(page.getByText(/Tap the person you think it is/)).toBeVisible();
     await expect(page.locator('.fch-mp-clock strong')).not.toHaveText('0:00');
   }

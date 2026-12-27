@@ -317,27 +317,25 @@
   line-height: 1.4;
 }
 
-/* online entry inside the options menu (hidden unless the server runs multiplayer) */
-.fch-online-link {
+/* online entry on the opening card (hidden unless the server runs multiplayer) */
+.fch-howto-online {
   display: block;
-  margin: 6px 0 4px;
-  padding: 9px 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
   border-radius: 12px;
-  background: #f28b82;
+  background: rgba(242, 139, 130, 0.16);
+  border: 1px solid rgba(242, 139, 130, 0.5);
   color: #3e2c2a;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  text-decoration: none;
   text-align: center;
+  text-decoration: none;
 }
 
-.fch-online-link:hover {
-  background: #ef7d73;
+.fch-howto-online:hover {
+  background: rgba(242, 139, 130, 0.28);
 }
 
-.fch-menu-note {
-  margin: 0 0 6px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  opacity: 0.7;
+.fch-howto-online[hidden] {
+  display: none;
 }
