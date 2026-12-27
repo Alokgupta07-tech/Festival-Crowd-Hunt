@@ -2,7 +2,8 @@
 #
 #   Render dashboard → New → Blueprint → pick this repository → Apply.
 #
-# What it runs: `node --experimental-strip-types server/mp/standalone.ts`, one process serving
+# What it runs: `node dist-server/standalone.mjs` (the server bundled by `npm run build:server`),
+# one process serving
 #   * the built site (dist/index.html — the offline game, and dist/mp.html — the online hub),
 #   * the Socket.IO match server on /mp-socket,
 #   * GET /api/mp/config, POST /api/mp/guest,
@@ -19,7 +20,7 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci && npm run build:online
     startCommand: npm run start:online
     healthCheckPath: /healthz
     autoDeploy: true
@@ -49,4 +50,7 @@ services:
       #   sync: false
       # - key: SUPABASE_SERVICE_ROLE_KEY
       #   sync: false
+      # honour x-forwarded-for for the guest rate limit (Render's proxy is in front)
+      - key: MP_TRUST_PROXY
+        value: '1'
       # Render sets PORT itself; the standalone server binds to it

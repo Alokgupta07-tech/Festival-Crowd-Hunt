@@ -18,8 +18,11 @@
     "test:e2e": "playwright test",
     "zfight": "vite-node scripts/zfight.ts",
     "deploy:pages": "bash scripts/deploy-pages.sh",
-    "start:online": "node --experimental-strip-types server/mp/standalone.ts",
-    "mp:server": "vite-node server/mp/standalone.ts"
+    "start:online": "node dist-server/standalone.mjs",
+    "mp:server": "vite-node server/mp/standalone.ts",
+    "build:server": "esbuild server/mp/standalone.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist-server/standalone.mjs",
+    "build:online": "npm run build && npm run build:server",
+    "start:online:dev": "vite-node server/mp/standalone.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
@@ -33,6 +36,7 @@
     "@playwright/test": "^1.65.0",
     "@types/node": "^26.6.6",
     "@types/three": "^0.187.0",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vite-node": "^6.0.0",

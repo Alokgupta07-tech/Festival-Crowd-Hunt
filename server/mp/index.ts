@@ -59,6 +59,21 @@ export function attachMultiplayer(httpServer: HttpServer, env: NodeJS.ProcessEnv
 
 const guestHits = new Map<string, { count: number; resetAt: number }>();
 
+/**
+ * The address to rate-limit on. Behind a hosting proxy (Render, Fly, nginx) every request arrives
+ * from the proxy, so the forwarding header is what actually identifies a visitor. Set
+ * MP_TRUST_PROXY=0 if the server is exposed directly and that header could be spoofed.
+ */
+function clientIp(req: IncomingMessage, env: NodeJS.ProcessEnv): string {
+  if (env['MP_TRUST_PROXY'] !== '0') {
+    const header = req.headers['x-forwarded-for'];
+    const first = Array.isArray(header) ? header[0] : header;
+    const candidate = first?.split(',')[0]?.trim();
+    if (candidate) return candidate.replace(/^::ffff:/, '');
+  }
+  return (req.socket.remoteAddress ?? 'unknown').replace(/^::ffff:/, '');
+}
+
 function guestAllowedFrom(ip: string): boolean {
   const now = Date.now();
   const entry = guestHits.get(ip);
@@ -113,9 +128,9 @@ export function mpConfig(cfg: AuthConfig, res: ServerResponse): void {
 }
 
 /** POST /api/mp/guest */
-export async function mpGuest(cfg: AuthConfig, req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function mpGuest(cfg: AuthConfig, req: IncomingMessage, res: ServerResponse, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (!cfg.allowGuests) return json(res, 403, { error: 'Guest play is turned off on this server.' });
-  const ip = (req.socket.remoteAddress ?? 'unknown').replace(/^::ffff:/, '');
+  const ip = clientIp(req, env);
   if (!guestAllowedFrom(ip)) return json(res, 429, { error: 'Too many guest sessions from this address. Try again in a minute.' });
   const body = await readJson(req);
   const name = typeof body['name'] === 'string' ? body['name'] : undefined;

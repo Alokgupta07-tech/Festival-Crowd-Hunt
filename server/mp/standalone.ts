@@ -41,7 +41,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
 
   if (url.pathname === '/api/mp/config' && (req.method === 'GET' || req.method === 'HEAD')) return mpConfig(cfg, res);
-  if (url.pathname === '/api/mp/guest' && req.method === 'POST') return mpGuest(cfg, req, res);
+  if (url.pathname === '/api/mp/guest' && req.method === 'POST') return mpGuest(cfg, req, res, process.env);
   if (url.pathname === '/healthz') {
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end('ok');
@@ -69,6 +69,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     'content-type': MIME[extname(target)] ?? 'application/octet-stream',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
+    'strict-transport-security': 'max-age=31536000; includeSubDomains',
     'content-security-policy': [
       "default-src 'self'",
       "script-src 'self'",

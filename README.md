@@ -167,9 +167,15 @@ npm run build            # dist/index.html + dist/mp.html
 npm run start:online     # one process: static files, /mp-socket, /api/mp/*, /api/leaderboard
 ```
 
-`render.yaml` is a ready Render blueprint for exactly that (health check on `/healthz`). On a free
-instance, rooms and the JSON profile file are lost on restart: attach a disk for `MP_DATA_FILE`, or
-use Supabase, to keep progress.
+`render.yaml` is a ready Render blueprint for exactly that (health check on `/healthz`). One click:
+
+**<https://render.com/deploy?repo=https://github.com/Alokgupta07-tech/Festival-Crowd-Hunt>**
+
+You get a real public hostname on HTTPS — `https://festival-crowd-hunt.onrender.com/` for the game
+and `/mp.html` for online play — with no domain to buy. A `Dockerfile` is included for any container
+host, and [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) covers custom domains, persistent storage,
+Supabase, cold starts and the post-deploy checks. On a free instance, rooms and the JSON profile file
+are lost on restart: attach a disk for `MP_DATA_FILE`, or use Supabase, to keep progress.
 
 ## Deploy
 
