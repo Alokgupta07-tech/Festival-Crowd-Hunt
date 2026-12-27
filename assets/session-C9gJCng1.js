@@ -1,0 +1,1 @@
+import{t as e}from"./main-DuzHeq8s.js";async function t(){try{let e=await fetch(`/api/mp/config`,{headers:{accept:`application/json`}});if(!e.ok)return null;let t=await e.json();return t&&t.multiplayer?t:null}catch{return null}}async function n(){return!e&&await t()!==null}export{n as multiplayerAvailable};
