@@ -118,6 +118,12 @@ export function zone(tick: number, city = false) {
 export type BattleFrame = {
   flight?: { seconds: number; riding: boolean; region: number; aboard: number[]; self: number };
   city: boolean;
+  custom: boolean;
+  team: number;
+  bleed: number;
+  reviving: number;
+  revivable: boolean;
+  allies: (Point & { name: string; down: boolean; hp: number })[];
   mask: boolean;
   disguise: number;
   maskReady: number;

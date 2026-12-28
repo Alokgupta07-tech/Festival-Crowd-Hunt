@@ -22,6 +22,8 @@ Watch the dashed line on the minimap. It marks the next lockdown. As the crowd l
 
 **[Battle Royale controls and equipment](docs/BATTLE_ROYALE.md)** · Select **Train vs bots** for a separate practice match with five bots. Competitive rooms use human players only.
 
+**Play with friends** · Open **Private match** in the wardrobe, choose Solo, Duos or Squads of four and share your room code. Teammates join in order. Hold **P** near a downed teammate for six seconds to revive them.
+
 ## Your first duel
 
 Choose **Rehearse solo** to learn the promenade. Follow the arrow to a guest, stop beside them and press **B**. Your character falls into step with the guest. Earn **10 seconds** of cover to complete the exercise.

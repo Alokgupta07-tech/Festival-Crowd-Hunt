@@ -45,6 +45,7 @@ export function battleHUD(send: (a: Action) => void) {
   const meter = el('vitals'),
     panel = el('pack'),
     reticle = el('cross');
+  let tap = false;
   let active = false,
     firing = false,
     zoom = false,
@@ -85,6 +86,7 @@ export function battleHUD(send: (a: Action) => void) {
   }
   function stop() {
     firing = false;
+    tap = false;
     zoom = false;
   }
   function reset() {
@@ -175,7 +177,15 @@ export function battleHUD(send: (a: Action) => void) {
     lastStage = a.stage;
     hit = b.hit;
     el('clock').textContent =
-      (b.training ? 'TRAINING · ' : b.total < 12 ? 'UNRANKED · ' : '') +
+      (b.team
+        ? 'TEAM ' + b.team + ' · '
+        : b.custom
+          ? 'PRIVATE · '
+          : b.training
+            ? 'TRAINING · '
+            : b.total < 12
+              ? 'UNRANKED · '
+              : '') +
       b.alive +
       ' alive  /  ' +
       district(p.x, p.z).name +
@@ -214,6 +224,17 @@ export function battleHUD(send: (a: Action) => void) {
     ) {
       send('pickup');
       takeAt = tick + 10;
+    }
+    el('revive').hidden = !b.revivable || b.watching;
+    el('allies').textContent = b.allies
+      .map(
+        (q) => q.name + ' · ' + (q.down ? 'DOWN' : q.hp + ' HP') + ' · ' + Math.round(distance(p, q)) + ' m',
+      )
+      .join('\n');
+    if (!b.watching) {
+      if (b.bleed) el('hint').textContent = 'Downed · Crawl to a teammate · ' + Math.ceil(b.bleed / hz) + 's';
+      else if (b.reviving) el('hint').textContent = 'Reviving · ' + (6 - b.reviving / hz).toFixed(1) + 's';
+      else if (b.revivable) el('hint').textContent = 'Stay still and hold P to revive';
     }
     const car = b.cars[b.ride] ?? b.cars.find((c) => c.hp > 0 && distance(c, p) < 3);
     el('feed').innerText = b.feed.slice(-3).join('\n');
@@ -336,6 +357,12 @@ export function battleHUD(send: (a: Action) => void) {
       ...b.effects.filter((e) => ['noise', 'shot', 'blast', 'grenade'].includes(e.kind)),
     ])
       ctx.fillRect(e.x - 0.7, e.z - 0.7, 1.4, 1.4);
+    for (const ally of b.allies) {
+      ctx.fillStyle = ally.down ? '#ffad55' : '#8cffb0';
+      ctx.beginPath();
+      ctx.arc(ally.x, ally.z, 2.6 / k, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.translate(p.x, p.z);
     ctx.rotate(-yaw);
     ctx.scale(2.6 / k, 2.6 / k);
@@ -363,8 +390,13 @@ export function battleHUD(send: (a: Action) => void) {
     get zoom() {
       return zoom;
     },
+    singleShot() {
+      tap = true;
+    },
     aim(yaw: number, slope: number) {
-      return { yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), slope, zoom, fire: firing, tick };
+      const fire = firing || tap;
+      tap = false;
+      return { yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), slope, zoom, fire, tick };
     },
   };
 }

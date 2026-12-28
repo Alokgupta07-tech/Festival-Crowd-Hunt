@@ -179,6 +179,9 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
           battle.join(
             { ...s, landing: data.data.landing, username: user.username, level: user.level, rank: user.rank },
             data.data.mode === 'training',
+            data.data.mode,
+            data.data.roomCode,
+            data.data.teamSize,
           );
           return;
         }

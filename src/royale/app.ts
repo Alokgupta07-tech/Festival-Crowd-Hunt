@@ -51,7 +51,7 @@ async function start() {
   function apply() {
     scene.preferences(+setting('fov').value, +setting('sens').value, setting('invert').checked);
   }
-  for (const id of ['fov', 'sens', 'invert', 'autoLoot', 'autoRun']) {
+  for (const id of ['fov', 'sens', 'invert', 'autoLoot', 'autoRun', 'tapFire']) {
     const field = setting(id),
       stored = localStorage.getItem('royale.' + id);
     if (stored !== null) {
@@ -87,7 +87,9 @@ async function start() {
   }
   function pending(busy: boolean) {
     select('landing').disabled = busy || waiting;
-    if (!waiting) el('roster').hidden = true;
+    if (!waiting) el('roomInfo').hidden = el('roster').hidden = true;
+    el('private').hidden = waiting;
+    button('host').disabled = button('invite').disabled = busy || waiting;
     queue.disabled = busy;
     button('battle').disabled = button('training').disabled = busy || waiting;
     practice.disabled = busy || waiting;
@@ -234,6 +236,27 @@ async function start() {
       });
       client.on('queued', (lobby) => {
         waiting = true;
+        if (lobby?.code) {
+          resetOffer();
+          pending(false);
+          el('roomInfo').hidden = el('roster').hidden = false;
+          el('roomLabel').textContent = 'Room ' + lobby.code + ' · ' + lobby.count + '/48';
+          el('launch').hidden = !lobby.host;
+          button('launch').disabled = lobby.count < lobby.size * 2 || lobby.count % lobby.size !== 0;
+          el('roster').textContent = lobby.roster
+            .map(
+              (p: { team: number; username: string }) =>
+                (lobby.size > 1 ? 'Team ' + p.team + ' · ' : '') + p.username,
+            )
+            .join('\n');
+          queue.textContent = 'Leave room';
+          status(
+            lobby.host
+              ? 'Share the code. Start with two or more full teams. Private matches are unranked.'
+              : 'Waiting for the host · Unranked match',
+          );
+          return;
+        }
         if (lobby?.roster) {
           if (lobby.count >= 12) resetOffer();
           else if (!offer)
@@ -321,7 +344,7 @@ async function start() {
           ' · ' +
           (r.score / hz).toFixed(1) +
           's in cover. ' +
-          (r.training
+          (r.training || r.unranked
             ? ''
             : r.title === 'Rehearsal ended'
               ? r.score >= 10 * hz
@@ -340,7 +363,7 @@ async function start() {
     }
   }
   guest.onclick = () => void enter();
-  function join(solo: boolean, mode?: 'battle' | 'training') {
+  function join(solo: boolean, mode?: 'battle' | 'training' | 'host' | 'invite') {
     if (mode) hud.unlock();
     if (waiting) {
       resetOffer();
@@ -357,6 +380,8 @@ async function start() {
       ...look(),
       practice: solo,
       mode,
+      teamSize: mode === 'host' ? Number(select('teamSize').value) : undefined,
+      roomCode: mode === 'invite' ? setting('code').value.trim().toUpperCase() : undefined,
       landing: mode ? select('landing').selectedIndex : undefined,
     });
   }
@@ -366,6 +391,18 @@ async function start() {
       join(false, 'training');
     }
   };
+  el('launch').onclick = () => socket?.emit('launch');
+  el('host').onclick = () => join(false, 'host');
+  el('invite').onclick = () => {
+    if (!/^[0-9a-z]{6}$/i.test(setting('code').value.trim()))
+      return status('Enter a six-character room code.');
+    join(false, 'invite');
+  };
+  el('revive').onpointerdown = (e) => {
+    el('revive').setPointerCapture(e.pointerId);
+    keys.add('KeyP');
+  };
+  el('revive').onlostpointercapture = () => keys.delete('KeyP');
   el('battle').onclick = () => join(false, 'battle');
   el('training').onclick = () => join(false, 'training');
   queue.onclick = () => join(false);
@@ -405,6 +442,19 @@ async function start() {
   canvas.onlostpointercapture = (e) => {
     if (e.pointerId === thumb) centerPad();
   };
+  let tap = -1,
+    tappedAt = 0,
+    startX = 0,
+    startY = 0;
+  canvas.onpointerup = (e) => {
+    if (
+      e.pointerId === tap &&
+      performance.now() - tappedAt < 220 &&
+      Math.hypot(e.clientX - startX, e.clientY - startY) < 10
+    )
+      hud.singleShot();
+    tap = -1;
+  };
   canvas.onpointerdown = (e) => {
     if (
       hud.active &&
@@ -422,6 +472,17 @@ async function start() {
       return;
     }
     canvas.setPointerCapture(e.pointerId);
+    if (
+      e.pointerType === 'touch' &&
+      hud.active &&
+      e.clientX > innerWidth * 0.45 &&
+      setting('tapFire').checked
+    ) {
+      tap = e.pointerId;
+      tappedAt = performance.now();
+      startX = e.clientX;
+      startY = e.clientY;
+    }
     px = e.clientX;
     py = e.clientY;
   };
@@ -492,6 +553,7 @@ async function start() {
       ...idle,
       ...actions,
       stance,
+      revive: keys.has('KeyP'),
       lean: axis('KeyO', 'KeyJ'),
       blend: actions.blend || (hud.active && keys.has('KeyB')),
       tag: actions.tag || keys.has('KeyF'),

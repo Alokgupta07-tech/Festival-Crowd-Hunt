@@ -4,6 +4,12 @@
 
 **Battle Royale** seats up to 48 human players. The second guest starts a 12-second countdown. A full lobby launches immediately. Rooms starting with fewer than 12 people are unranked. After 25 seconds waiting alone, you can switch to **Train vs bots**. This runs a separate practice match with five bots. Practice and unranked games give no match rewards.
 
+## Host a match
+
+Open **Private match** in the wardrobe. Choose solo, duos or squads of four and select **Create room**. Friends can enter the six-character code under **Join room**. Players fill teams in join order. Check the roster before starting. If the host leaves the lobby, the next player becomes host. Private matches need at least two complete teams and support up to 48 players. They give no ranked rewards.
+
+Teammates appear in green on the map. Friendly fire is off. With a teammate still standing, losing your health leaves you with 20 HP and 12 seconds to crawl to safety. An ally within 2.5 metres on the same floor can stand still and hold **P** or **Revive** for six seconds. Damage interrupts the rescue. Revived players return with 40 HP. When the final standing teammate falls, the whole squad is eliminated. The last team standing wins.
+
 ## Plan a drop
 
 Pick North Market, Promenade, Jade Gardens, Clock Court, Wheel Fair, Harbour, Craft Yard, Moon Shrine or Silk Quarter. Jump from the ferry, steer with the movement controls and hold Sprint to descend quickly. Everyone lands before combat opens.
@@ -29,9 +35,10 @@ The Promenade holds the Masked Mask. The outer eight districts each have six hou
 |Copy an outfit with the Masked Mask|M|Pack → Mask|
 |Ride or exit a vehicle|U|Pack → Ride / exit|
 |Wave|Y|Pack → Wave|
+|Revive a teammate|Hold P|Hold Revive|
 |Watch another survivor|N after elimination|Next guest|
 
-Adjust sensitivity, vertical inversion, field of view, automatic sprint and supply pickup under **Camera & loot**. These preferences stay in this browser.
+Adjust sensitivity, vertical inversion, field of view, automatic sprint, tap-to-fire on the right side and supply pickup under **Camera & loot**. These preferences stay in this browser.
 
 ## Survive the lockdown
 
@@ -43,7 +50,7 @@ A cart seats two and a truck seats four. The first rider drives with the movemen
 
 ## Equipment
 
-Carry two firearms and use the blade separately. The server checks aim, line of sight, ammunition, shot timing and damage. Armour absorbs 30% of incoming weapon damage until depleted. Sprinting cancels reloads. Stay still for a medkit (60 HP in six seconds) or bandage (15 HP in three seconds). An energy drink sustains stamina for 25 seconds. Fittings apply across your weapons. A sight increases zoom, a magazine adds five rounds, a grip reduces recoil and a muzzle hides the shot signal.
+Carry two firearms and use the blade separately. A shotgun shell fires eight pellets. Marksman rounds travel about 133 metres per second, so moving targets can dodge. The server checks aim, line of sight, ammunition, shot timing and damage. Armour absorbs 30% of incoming weapon damage until depleted. Sprinting cancels reloads. Stay still for a medkit (60 HP in six seconds) or bandage (15 HP in three seconds). An energy drink sustains stamina for 25 seconds. Fittings apply across your weapons. A sight increases zoom, a magazine adds five rounds, a grip reduces recoil and a muzzle hides the shot signal.
 
 |Equipment|Effect|Cooldown|
 |---|---|---|
@@ -61,4 +68,4 @@ Disconnects leave you vulnerable for 15 seconds. Reconnect using the same accoun
 
 ## Development limits
 
-This is a development build of the solo Battle Royale playlist. The characters use procedural skeletal animation. Distant walkers, vehicle seating, hit volumes, ballistics and interior layouts are simplified. The city has open doorways and fixed lockdown circles. Criminal Hunt, squad revives, custom tournaments and seasonal progression are outside this build. Local simulated clients do not establish production capacity or physical phone performance.
+This is a development build of public solo and private team Battle Royale. The characters use procedural skeletal animation. Distant walkers, vehicle seating, hit volumes, ballistics and interior layouts are simplified. The city has open doorways and fixed lockdown circles. Criminal Hunt, respawning Squad Clash, tournament administration and seasonal progression are outside this build. Local simulated clients do not establish production capacity or physical phone performance.

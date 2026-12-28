@@ -18,7 +18,12 @@ export const wardrobe = z
     pants: z.enum(colors),
     practice: z.boolean(),
     landing: z.number().int().min(0).max(8).optional(),
-    mode: z.enum(['battle', 'training']).optional(),
+    mode: z.enum(['battle', 'training', 'host', 'invite']).optional(),
+    roomCode: z
+      .string()
+      .regex(/^[A-Z0-9]{6}$/)
+      .optional(),
+    teamSize: z.union([z.literal(1), z.literal(2), z.literal(4)]).optional(),
     features: royaleFeatures.optional(),
   })
   .strict();
@@ -31,6 +36,7 @@ export const input = z
     jump: z.boolean(),
     blend: z.boolean(),
     tag: z.boolean(),
+    revive: z.boolean().optional(),
     stance: z.enum(['stand', 'crouch', 'prone']).optional(),
     lean: z.number().int().min(-1).max(1).optional(),
     seq: z.number().int().min(0).max(2147483647).optional(),
@@ -102,6 +108,8 @@ export function spawn(side: number, look: Look) {
     ready: 0,
     score: 0,
     tagReady: 0,
+    down: false,
+    kneel: false,
     stance: 'stand' as 'stand' | 'crouch' | 'prone',
     stamina: 180,
     slide: 0,
@@ -186,6 +194,8 @@ export function step(
     p.still = len < 0.05 && !p.swim && !p.floor && p.cover < 0 ? p.still + 1 : 0;
   }
   if (
+    !p.down &&
+    !p.kneel &&
     (key.blend || p.still === 24) &&
     !p.swim &&
     !p.floor &&
@@ -209,7 +219,7 @@ export function step(
     if (key.jump) p.buffer = 3;
     if (!p.y) p.grace = 3;
     const h = houseAt(p.x, p.z);
-    if (!p.vault && !p.floor && !p.y && p.stance === 'stand') {
+    if (!p.down && !p.kneel && !p.vault && !p.floor && !p.y && p.stance === 'stand') {
       const dir = Math.sign(key.z);
       const obstacle = hurdleAt(p.x, p.z + dir * 0.94);
       if (h && Math.abs(p.x - h.x + 4.52) < 0.26 && Math.abs(p.z - h.z) < 0.58 && key.x > 0.55) {
@@ -272,19 +282,21 @@ export function step(
     p.vy -= 18 / hz;
     p.y = Math.max(0, p.y + p.vy / hz);
     const stride =
-      (p.swim
-        ? 2
-        : p.slide
-          ? 2 + p.slide * 0.35
-          : p.stance === 'crouch'
-            ? 1.4
-            : p.stance === 'prone'
-              ? 0.8
-              : sprint
-                ? 6.4
-                : len < 0.55
-                  ? 2.1
-                  : 4.6) / hz;
+      (p.down
+        ? 0.6
+        : p.swim
+          ? 2
+          : p.slide
+            ? 2 + p.slide * 0.35
+            : p.stance === 'crouch'
+              ? 1.4
+              : p.stance === 'prone'
+                ? 0.8
+                : sprint
+                  ? 6.4
+                  : len < 0.55
+                    ? 2.1
+                    : 4.6) / hz;
     const ox = p.x,
       oz = p.z;
     if (!p.slide && len > 0.05) p.moveYaw = Math.atan2(key.x, key.z);

@@ -62,7 +62,7 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
     const hit = Math.max(0, 1 - Math.abs(time - (state.hitAt ?? -100) / hz) * 4);
     const event = (m: string, seconds: number) =>
       state.motion === m && age >= 0 && age < seconds ? Math.sin((Math.PI * age) / seconds) : 0;
-    const pickup = event('pickup', 0.64),
+    const pickup = state.kneel ? 0.68 + 0.1 * Math.sin(time * 6) : event('pickup', 0.64),
       attack = event('melee', 0.48),
       toss = event('grenade', 0.68),
       wave = event('emote', 2.4);

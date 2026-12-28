@@ -41,6 +41,17 @@ export function cityScene(scene: T.Scene) {
     for (const s of [-1, 1]) part(x - 4.24, 1.98, z + s * 0.47, 0.1, 3.96, 0.09, iron);
     for (let j = 1; j <= 12; j++) part(x - 4.24, j * 0.3, z, 0.09, 0.08, 1, gold);
     part(x, 3.48, z, 8.4, 0.24, 10.4, cream);
+    part(x, 3.27, z, 8.55, 0.12, 10.5, wood);
+    for (const side of [-1, 1]) {
+      part(x + side * 4.14, 0.27, z, 0.14, 0.54, 10, wood);
+      part(x + side * 4.15, 2.91, z, 0.16, 0.15, 10, gold);
+      for (const offset of [-3.8, 0, 3.8]) part(x + side * 4.17, 1.7, z + offset, 0.14, 3.4, 0.16, wood);
+      for (const a of [-2.35, 2.35]) {
+        part(x + side * 4.28, 1.7, z + a, 0.12, 0.1, 2.35, wood);
+        part(x + side * 4.28, 1.7, z + a, 0.12, 1.68, 0.1, wood);
+        part(x + side * 4.3, 0.86, z + a, 0.28, 0.14, 2.6, cream);
+      }
+    }
     part(x, 0.015, z, 7.95, 0.03, 10, 0x935e42);
     part(x - 2.6, 0.49, z, 1.36, 0.98, 3, wood);
     part(x - 2.6, 1, z, 1.45, 0.12, 3.1, gold);
@@ -149,7 +160,7 @@ export function cityScene(scene: T.Scene) {
     part(a * 78.6, 0.7, 0, 1, 1.4, 158, iron);
     part(0, 0.7, a * 78.6, 158, 1.4, 1, iron);
   }
-  const structures = new T.MeshStandardMaterial();
+  const structures = new T.MeshLambertMaterial();
   for (const [geo, parts] of batches) {
     const chunks = new Map<string, typeof parts>();
     for (const p of parts) {
@@ -191,14 +202,15 @@ export function cityScene(scene: T.Scene) {
   // Keep skeletal actors close, render distant visitors with instanced body parts.
   const bodies = new T.InstancedMesh(
     new T.CylinderGeometry(0.19, 0.156, 1, 5),
-    new T.MeshStandardMaterial(),
-    population * 6,
+    new T.MeshLambertMaterial(),
+    population * 14,
   );
   bodies.frustumCulled = false;
   group.add(bodies);
-  const palette = [0x992638, 0x195982, 0x287453, 0x292339, 0xffebc2, 0xf7ad32, 0xbf8963].map(
-    (c) => new T.Color(c),
-  );
+  const palette = [
+    0x992638, 0x195982, 0x287453, 0x292339, 0xffebc2, 0xf7ad32, 0xbf8963, 0x35222a, 0x152035, 0xf5d5a0,
+    0x78402b,
+  ].map((c) => new T.Color(c));
   const mat = new T.Matrix4(),
     scale = new T.Vector3();
   return (f: Frame | null, tick: number, near: number) => {
@@ -215,11 +227,22 @@ export function cityScene(scene: T.Scene) {
     const ids: number[] = [],
       count = zone(tick, true).crowd;
     bodies.count = 0;
-    const limb = (x: number, y: number, z: number, r: number, h: number, c: number) => {
+    const angles = new T.Euler(0, 0, 0, 'YXZ');
+    const limb = (
+      x: number,
+      y: number,
+      z: number,
+      r: number,
+      h: number,
+      c: number,
+      yaw = 0,
+      tilt = 0,
+      depth = r,
+    ) => {
       const i = bodies.count++;
       mat
-        .identity()
-        .scale(scale.set(r, h, r))
+        .makeRotationFromEuler(angles.set(tilt, yaw, 0))
+        .scale(scale.set(r, h, depth))
         .setPosition(x, y, z);
       bodies.setMatrixAt(i, mat);
       bodies.setColorAt(i, palette[c]);
@@ -238,17 +261,59 @@ export function cityScene(scene: T.Scene) {
         continue;
       }
       const { x, z, yaw } = visitor(id, tick, f.seed);
-      const stride = 0.17 * Math.sin((tick / hz) * 5.34 + id * 1.87);
+      const phase = (tick / hz) * 5.34 + id * 1.87;
+      const stride = 0.34 * Math.sin(phase),
+        bob = 0.023 * Math.cos(phase * 2),
+        sn = Math.sin(yaw),
+        cs = Math.cos(yaw);
+      const tone = [9, 6, 10, 6][id % 4],
+        trousers = (id * 7 + 2) % 6;
       for (const sign of [-1, 1]) {
-        const dx = sign * 0.105 * Math.cos(yaw),
-          dz = -sign * 0.105 * Math.sin(yaw);
-        const sx = sign * stride * Math.sin(yaw),
-          sz = sign * stride * Math.cos(yaw);
-        limb(x + dx + sx, 0.42, z + dz + sz, 0.51, 0.82, (id * 7 + 2) % 6);
-        limb(x + 2.18 * dx - sx, 1.09, z + 2.18 * dz - sz, 0.4, 0.64, id % 6);
+        const dx = sign * 0.102 * cs,
+          dz = -sign * 0.102 * sn;
+        const sx = sign * stride * sn,
+          sz = sign * stride * cs;
+        limb(x + dx + sx * 0.4, 0.46 + bob, z + dz + sz * 0.4, 0.45, 0.83, trousers, yaw, -sign * stride);
+        limb(
+          x + 2.1 * dx - sx * 0.31,
+          1.12 + bob,
+          z + 2.1 * dz - sz * 0.31,
+          0.35,
+          0.64,
+          id % 6,
+          yaw,
+          sign * stride,
+        );
+        if (d < 24 ** 2) {
+          limb(
+            x + dx + sx * 0.8 + sn * 0.06,
+            0.067,
+            z + dz + sz * 0.8 + cs * 0.06,
+            0.43,
+            0.13,
+            8,
+            yaw,
+            0,
+            0.73,
+          );
+          limb(x + 2.1 * dx - sx * 0.61, 0.79 + bob, z + 2.1 * dz - sz * 0.61, 0.34, 0.14, 7);
+          limb(
+            x + dx * 0.58 + sn * 0.115,
+            1.61 + bob,
+            z + dz * 0.58 + cs * 0.115,
+            0.24,
+            0.06,
+            1,
+            yaw,
+            0,
+            0.08,
+          );
+        }
       }
-      limb(x, 1.13, z, 1.28, 0.7, id % 6);
-      limb(x, 1.6, z, 0.77, 0.28, 6);
+      limb(x, 1.13 + bob, z, 1.1, 0.7, id % 6, yaw, 0.04, 0.78);
+      limb(x, 1.59 + bob, z, 0.72, 0.27, tone);
+      limb(x - 0.02 * sn, 1.71 + bob, z - 0.02 * cs, 0.79, 0.12, id % 4 === 3 ? 5 : 7);
+      if (d < 24 ** 2) limb(x + sn * 0.14, 1.32 + bob, z + cs * 0.14, 0.4, 0.27, 4, yaw, 0, 0.12);
     }
     bodies.instanceMatrix.needsUpdate = true;
     if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;

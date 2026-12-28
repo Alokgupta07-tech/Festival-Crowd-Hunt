@@ -467,7 +467,7 @@ export async function createScene() {
   // Replay unacknowledged locomotion only. Combat and blending always wait for the server.
   function predict(f: Frame, k: Input) {
     if (!f.battle || f.battle.flight || f.battle.watching || f.self.cover >= 0) return;
-    if (f.battle.ride >= 0) return;
+    if (f.battle.ride >= 0 || f.self.down || f.self.kneel) return;
     step(f.self, { ...k, tag: false, blend: false }, f.tick, f.seed, -1, 0, f.battle.city);
   }
 
@@ -483,8 +483,32 @@ export async function createScene() {
     yaw = 0,
     pitch = 0.24,
     look: Look = { shirt: 'coral', pants: 'ink' };
+  // Keep the interface at native resolution. Scale only the 3D drawing buffer,
+  // and require a longer stable period before raising the detail again.
+  let scaleFactor = 1,
+    lateFrames = 0,
+    stableFrames = 0;
+  function adapt(ms: number) {
+    if (document.hidden || mode !== 'play') return;
+    lateFrames = ms > 55 ? lateFrames + 1 : 0;
+    stableFrames = ms < 38 ? stableFrames + 1 : 0;
+    const next =
+      lateFrames >= 5
+        ? Math.max(0.64, scaleFactor - 0.12)
+        : stableFrames >= 120
+          ? Math.min(1, scaleFactor + 0.12)
+          : scaleFactor;
+    if (next !== scaleFactor) {
+      scaleFactor = next;
+      lateFrames = stableFrames = 0;
+      resize();
+    }
+  }
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, [mode === 'studio' ? 1 : 0.55, 1.15, 1.75][quality]));
+    renderer.setPixelRatio(
+      (mode === 'play' ? scaleFactor : 1) *
+        Math.min(devicePixelRatio, [mode === 'studio' ? 1 : 0.55, 1.15, 1.75][quality]),
+    );
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -505,7 +529,8 @@ export async function createScene() {
       gl.deleteSync(fence);
       fence = null;
     }
-    if (now - last < (quality === 0 ? 40 : 15)) return;
+    if (now - last < (quality === 0 ? 31 : 15)) return;
+    adapt(now - last);
     const dt = Math.min(0.12, (now - last) / 1000);
     last = now;
     const t = now / 1000,
@@ -515,7 +540,7 @@ export async function createScene() {
     arena(f);
     const b = f?.battle;
     const crowd = b ? zone(tick, b.city).crowd : visitors;
-    const close = city(f, tick, [12, 28, 48][quality]);
+    const close = city(f, tick, Math.round([12, 28, 48][quality] * scaleFactor ** 2));
     const passable = b ? (x: number, z: number, r: number) => openCity(x, z, r, f?.self.floor) : free;
     const eyeHeight = (p: Body) =>
       p.swim ? 0.65 : p.stance === 'stand' ? 1.24 : p.stance === 'crouch' ? 0.9 : 0.38;
@@ -663,13 +688,15 @@ export async function createScene() {
     },
     setQuality(i: number) {
       quality = i;
+      scaleFactor = 1;
+      stableFrames = lateFrames = 0;
       resize();
     },
     dress(l: Look) {
       look = l;
     },
     show(m: string) {
-      const changedStudio = (mode === 'studio') !== (m === 'studio');
+      const changedStudio = mode !== m;
       mode = m;
       studioLight.visible = m === 'studio';
       if (changedStudio) resize();

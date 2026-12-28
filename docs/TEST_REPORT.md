@@ -39,3 +39,9 @@ After building the online server, run `node scripts/check-google.cjs` with Playw
 - The local 48-client Socket.IO test connected independent guest sessions to one seed, selected all nine districts and verified landing. The 12-client scenario in `scripts/check-battle.cjs` exercised a reconnect, withdrawals, a firefight and one recorded victory.
 - The city and battle unit tests cover deployment, unobstructed visitor routes, both doors and roof access, traversal, inter-floor looting, weapon attachments, mask timing, vehicle entry and exit, hidden transforms and survival without shooting.
 - These checks do not measure real mobile frame rates, a full 48-human session or sustained production bandwidth.
+
+## Private team rooms and combat
+
+- With a local online server running, set `PORT` to its port and run `node scripts/check-squads.cjs`. Four separate guest sessions create a room, join in pairs and confirm the launch roster. When the second pair withdraws, both remaining teammates receive an unranked victory.
+- `tests/unit/rooms.test.ts` checks host migration, server-controlled team assignment, incomplete teams, friendly fire, downed state, revives, bleed-out, pellet spread and moving out of the path of a marksman round.
+- A local Chromium run using Mesa reached Wheel Fair, opened the pack and full map, confirmed the crouch state and left training. An earlier SwiftShader run lost its socket to a ping timeout. Neither check establishes performance on actual phones.

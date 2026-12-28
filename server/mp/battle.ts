@@ -31,6 +31,13 @@ export function fighter(person: Participant, index: number, total: number) {
   Object.assign(body, { x: 6 * Math.sin(angle), z: 13 * Math.cos(angle), yaw: angle + Math.PI });
   return {
     id: person.id,
+    team: index,
+    name: 'Guest ' + (index + 1),
+    bleed: 0,
+    rescue: 0,
+    target: -1,
+    knockedBy: -1,
+    revives: 0,
     region: person.landing ?? index % 9,
     riding: true,
     ride: -1,
@@ -126,6 +133,68 @@ function project(p: Fighter, range: number) {
 export class Battle {
   flight = 0;
   city = false;
+  custom = false;
+  squad = false;
+  configureTeams(names: string[], size: number) {
+    this.custom = true;
+    this.squad = size > 1;
+    this.players.forEach((p, i) => {
+      p.team = Math.floor(i / size);
+      p.name = names[i];
+    });
+  }
+  done() {
+    const live = this.alive();
+    return (
+      live.length <= 1 ||
+      (this.squad && live.every((p) => p.team === live[0].team)) ||
+      (this.training && !this.players[0].hp)
+    );
+  }
+  wounded(p: Fighter) {
+    if (!this.squad || !p.hp || p.bleed || p.ride >= 0 || p.body.swim || p.body.vault || p.body.y) return;
+    return this.players.find(
+      (q) =>
+        q.team === p.team &&
+        q.bleed &&
+        q.hp &&
+        distance(p.body, q.body) <= 2.5 &&
+        Math.abs(p.body.floor - q.body.floor) < 0.6 &&
+        clear(p.body, q.body),
+    );
+  }
+  rescue(p: Fighter) {
+    const q =
+      p.keys.revive && !p.aim.fire && !p.keys.jump && Math.hypot(p.keys.x, p.keys.z) < 0.05
+        ? this.wounded(p)
+        : undefined;
+    p.body.kneel = !!q;
+    if (!q) {
+      p.rescue = 0;
+      p.target = -1;
+      return;
+    }
+    reveal(p, this.tick);
+    p.reload = p.heal = p.burst = 0;
+    p.keys = { ...idle, stance: 'crouch', seq: p.keys.seq, revive: true };
+    p.body.slide = 0;
+    if (p.target !== q.index) {
+      p.target = q.index;
+      p.rescue = 0;
+    }
+    if (++p.rescue >= 6 * hz) {
+      q.hp = 40;
+      q.body.down = false;
+      q.bleed = 0;
+      q.knockedBy = -1;
+      p.body.kneel = false;
+      p.rescue = 0;
+      p.revives++;
+      p.target = -1;
+      notice(p, this.tick, 'Revived ' + q.name);
+      notice(q, this.tick, 'Back in play · 40 HP');
+    }
+  }
   feed: string[] = [];
   cars: Vehicle[] = [-52, 0, 52].flatMap((z) =>
     [-1, 1].map((d) => ({
@@ -317,16 +386,36 @@ export class Battle {
       end: this.tick + ticks,
     });
   }
-  damage(p: Fighter, n: number, killer?: Fighter) {
+  damage(p: Fighter, n: number, killer?: Fighter, final = false) {
+    if (killer && killer !== p && killer.team === p.team) return;
+    p.rescue = 0;
+    p.body.kneel = false;
+    for (const medic of this.players) if (medic.target === p.index) medic.rescue = 0;
     if (!p.hp) return;
     this.unmask(p);
     p.body.hitAt = this.tick;
-    const absorbed = killer ? Math.min(p.armor, Math.ceil(n * 0.3)) : 0;
+    const absorbed = killer && !p.bleed ? Math.min(p.armor, Math.ceil(n * 0.3)) : 0;
     p.armor -= absorbed;
     p.hp = Math.max(0, p.hp - n + absorbed);
     p.heal = 0;
     if (p.hp) return;
     this.exit(p);
+    if (this.squad && !final && !p.bleed && this.players.some((q) => q.team === p.team && q.hp && !q.bleed)) {
+      reveal(p, this.tick);
+      p.hp = 20;
+      p.bleed = this.tick + 12 * hz;
+      p.knockedBy = killer?.index ?? -1;
+      Object.assign(p.body, { down: true, stance: 'prone', stamina: 0, slide: 0, vault: 0 });
+      p.reload = p.burst = 0;
+      p.command = null;
+      return;
+    }
+    if (!killer && p.bleed) killer = this.players[p.knockedBy];
+    p.body.down = false;
+    p.bleed = 0;
+    if (this.squad && !this.players.some((q) => q.team === p.team && q.hp && !q.bleed)) {
+      for (const q of this.players) if (q.hp && q.team === p.team) this.damage(q, 200, undefined, true);
+    }
     this.feed.unshift((killer ? 'Guest ' + (killer.index + 1) : 'Lockdown') + ' → Guest ' + (p.index + 1));
     this.feed.length = Math.min(3, this.feed.length);
     if (p.mask) {
@@ -495,11 +584,23 @@ export class Battle {
       p.heat = 100;
     }
   }
+  private rounds: { source: Fighter; origin: Body; dir: Point; slope: number; distance: number }[] = [];
   fire(p: Fighter, blade = false) {
     const t = this.tick,
       w = p.bag[p.slot],
       g = guns[blade ? 'Blade' : w.gun];
-    if (p.body.vault || p.ride >= 0 || p.body.swim || t < p.ready || p.reload || p.heal) return;
+    if (
+      !p.hp ||
+      p.bleed ||
+      p.body.kneel ||
+      p.body.vault ||
+      p.ride >= 0 ||
+      p.body.swim ||
+      t < p.ready ||
+      p.reload ||
+      p.heal
+    )
+      return;
     if (!blade && !w.mag) {
       this.use(p, 'reload');
       return;
@@ -521,29 +622,67 @@ export class Battle {
       if (!p.fittings.includes('Muzzle')) this.effect('shot', p, 5);
     }
     p.shot = t;
-    // Rewind only target movement, for at most three simulation ticks.
+    if (!blade && w.gun === 'Marksman') {
+      this.rounds.push({ source: p, origin: { ...p.body }, dir, slope: p.aim.slope, distance: 0 });
+      return;
+    }
     const lag = Math.min(3, Math.max(0, t - p.aim.tick));
+    if (!blade && w.gun === 'Shotgun') {
+      // One shell, eight rays. Use a fixed pattern so the server can replay each pellet.
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4,
+          spread = (i % 2 ? 0.055 : 0.095) * (p.aim.zoom ? 0.72 : 1);
+        const ray = direction(p.aim.yaw + (t % 2 ? kick : -kick) + Math.cos(a) * spread);
+        this.trace(
+          p,
+          p.body,
+          ray,
+          p.aim.slope + Math.sin(a) * spread,
+          'Shotgun',
+          lag,
+          0,
+          g.range,
+          g.damage / 8,
+        );
+      }
+      return;
+    }
+    this.trace(p, p.body, dir, p.aim.slope, blade ? 'Blade' : w.gun, lag, 0, g.range, g.damage);
+  }
+  private trace(
+    p: Fighter,
+    origin: Body,
+    dir: Point,
+    slope: number,
+    gun: Gun,
+    lag: number,
+    from: number,
+    to: number,
+    power: number,
+  ) {
+    const blade = gun === 'Blade',
+      g = guns[gun];
     let multiplier = 1;
     let victim: Fighter | undefined,
-      best = g.range + 0.001;
+      best = to + 0.001;
     for (const q of this.alive()) {
-      if (q === p || q.body.cover >= 0) continue;
-      const b = q.history.at(-lag - 1) ?? q.body;
-      const x = b.x - p.body.x,
-        z = b.z - p.body.z,
+      if (q.team === p.team || q.body.cover >= 0) continue;
+      const b = lag ? (q.history.at(-lag - 1) ?? q.body) : q.body;
+      const x = b.x - origin.x,
+        z = b.z - origin.z,
         d = Math.hypot(x, z);
-      if (d >= best || b.cover >= 0 || x * dir.x + z * dir.z <= 0) continue;
-      const width = blade ? 1.25 : w.gun === 'Shotgun' ? 0.9 : 0.44;
+      if (d < from || d >= best || b.cover >= 0 || x * dir.x + z * dir.z <= 0) continue;
+      const width = blade ? 1.25 : 0.44;
       const top = b.swim ? 0.75 : b.stance === 'crouch' ? 1.16 : b.stance === 'prone' ? 0.55 : 1.86;
       const height = blade
         ? top * 0.5
-        : (p.body.stance === 'stand' ? 1.24 : p.body.stance === 'crouch' ? 0.9 : 0.38) +
-          p.body.floor -
+        : (origin.stance === 'stand' ? 1.24 : origin.stance === 'crouch' ? 0.9 : 0.38) +
+          origin.floor -
           b.floor +
-          p.body.y -
+          origin.y -
           b.y +
-          (blade ? 0 : (p.aim.slope ?? 0) * d);
-      if (Math.abs(x * dir.z - z * dir.x) > width || height < 0 || height > top || !clear(p.body, b))
+          (blade ? 0 : (slope ?? 0) * d);
+      if (Math.abs(x * dir.z - z * dir.x) > width || height < 0 || height > top || !clear(origin, b))
         continue;
       if (height > top - 0.28 && !blade && Math.abs(x * dir.z - z * dir.x) > 0.23) continue;
       multiplier = blade ? 1 : height > top - 0.28 ? 2 : height < top * 0.4 ? 0.75 : 1;
@@ -551,42 +690,45 @@ export class Battle {
       victim = q;
     }
     const inline = (q: Point, r: number) => {
-      const x = q.x - p.body.x,
-        z = q.z - p.body.z;
+      const x = q.x - origin.x,
+        z = q.z - origin.z;
       return (
-        distance(q, p.body) < best &&
+        distance(q, origin) >= from &&
+        distance(q, origin) < best &&
         x * dir.x + z * dir.z > 0 &&
         Math.abs(x * dir.z - z * dir.x) < r &&
-        clear(p.body, q)
+        clear(origin, q)
       );
     };
-    const decoy = this.effects.find((e) => e.kind === 'decoy' && inline(e, 0.5));
+    const decoy = this.effects.find((e) => e.kind === 'decoy' && e.end > this.tick && inline(e, 0.5));
     if (decoy) {
-      decoy.end = t;
-      return;
+      decoy.end = this.tick;
+      return true;
     }
     const car = this.cars.find((c) => c.hp > 0 && inline(c, 1.15));
     if (car) {
-      car.hp = Math.max(0, car.hp - g.damage);
-      if (p.aim.slope < -0.1) car.flat = true;
+      car.hp = Math.max(0, car.hp - power);
+      if (slope < -0.1) car.flat = true;
       if (!car.hp) {
         for (const id of [...car.seats]) this.exit(this.players[id]);
         this.effect('blast', p, 9, car);
         for (const q of this.alive()) if (distance(q.body, car) < 5) this.damage(q, 65, p);
       }
-      return;
+      return true;
     }
     if (victim) {
       p.headshot = multiplier === 2;
-      const damage = Math.round(g.damage * multiplier * (best > g.range * 0.7 ? 0.8 : 1));
+      const damage = Math.round(power * multiplier * (best > g.range * 0.7 ? 0.8 : 1));
 
       this.damage(
         victim,
         this.training && p.index > 0 && victim.index === 0 ? Math.ceil(damage * 0.35) : damage,
         p,
       );
-      p.hit = t;
+      p.hit = this.tick;
+      return true;
     }
+    return false;
   }
   bot(p: Fighter) {
     const target = this.alive()
@@ -614,6 +756,13 @@ export class Battle {
     const t = ++this.tick,
       area = zone(t, this.city);
     this.drive();
+    this.rounds = this.rounds.filter((r) => {
+      const g = guns.Marksman;
+      const next = Math.min(g.range, r.distance + 200 / (1.5 * hz));
+      const hit = this.trace(r.source, r.origin, r.dir, r.slope, 'Marksman', 0, r.distance, next, g.damage);
+      r.distance = next;
+      return !hit && next < g.range;
+    });
     for (const e of this.effects)
       if (e.kind === 'grenade' && e.end === t) {
         const source = this.players[e.owner];
@@ -630,7 +779,7 @@ export class Battle {
         continue;
       }
       if (p.absent && t >= p.absent) {
-        this.damage(p, 200);
+        this.damage(p, 200, undefined, true);
         continue;
       }
       if (this.training && p.index && t > hz * 10) this.bot(p);
@@ -639,6 +788,16 @@ export class Battle {
         p.keys = { ...idle };
         p.aim.fire = false;
       }
+      if (p.bleed && t >= p.bleed) {
+        this.damage(p, 200, undefined, true);
+        continue;
+      }
+      if (p.bleed) {
+        p.keys = { ...idle, seq: p.keys.seq, x: p.keys.x, z: p.keys.z, stance: 'prone' };
+        p.aim.fire = p.aim.zoom = false;
+        p.command = null;
+      }
+      if (this.squad) this.rescue(p);
       const b = p.body,
         k = p.keys;
       if (b.cover >= area.crowd) reveal(p, t);
@@ -683,6 +842,10 @@ export class Battle {
     for (let i = 0; i < this.players.length; i++) {
       const p = this.players[(i + t) % this.players.length];
       if (!p.hp) continue;
+      if (p.bleed || p.body.kneel) {
+        p.command = null;
+        continue;
+      }
       if (p.command && !p.body.vault) this.use(p, p.command);
       p.command = null;
       if (p.aim.fire && !p.trigger) p.burst = p.mode === 2 ? 3 : 1;
@@ -697,7 +860,8 @@ export class Battle {
     const alive = this.alive(),
       t = this.tick;
     const visible = alive.filter((p) => p.body.cover < 0);
-    const p = owner.hp ? owner : (visible[owner.view % visible.length] ?? owner);
+    const teamView = this.squad ? visible.filter((q) => q.team === owner.team) : visible;
+    const p = owner.hp ? owner : (teamView[owner.view % teamView.length] ?? owner);
     const smoke = this.effects.filter((e) => e.kind === 'smoke');
     const others = visible.filter(
       (q) =>
@@ -752,6 +916,16 @@ export class Battle {
             }
           : undefined,
         city: this.city,
+        custom: this.custom,
+        team: this.squad ? owner.team + 1 : 0,
+        bleed: Math.max(0, p.bleed - t),
+        reviving: p.rescue,
+        revivable: !!this.wounded(p),
+        allies: this.squad
+          ? alive
+              .filter((q) => q.team === owner.team && q !== p)
+              .map((q) => ({ name: q.name, hp: q.hp, down: !!q.bleed, x: q.body.x, z: q.body.z }))
+          : [],
         cars: this.cars,
         ride: p.ride,
         feed: this.feed,
@@ -816,8 +990,17 @@ export function battleManager(store: MpStore) {
   const queue = new Map<string, Client>(),
     games = new Set<Match>(),
     byPlayer = new Map<string, Match>();
+  type Room = { code: string; size: number; clients: Client[] };
+  const rooms = new Map<string, Room>(),
+    lobbies = new Map<string, Room>();
+  function roster(r: Room) {
+    const roster = r.clients.map((c, i) => ({ username: c.username, team: 1 + Math.floor(i / r.size) }));
+    r.clients.forEach((c, i) =>
+      c.socket.emit('queued', { code: r.code, host: i === 0, count: roster.length, size: r.size, roster }),
+    );
+  }
   let countdown = 0;
-  function start(clients: Client[], training: boolean) {
+  function start(clients: Client[], training: boolean, room?: Room) {
     const people: Participant[] = clients.map((c) => ({
       id: c.id,
       landing: c.landing,
@@ -831,6 +1014,14 @@ export function battleManager(store: MpStore) {
           look: { shirt: i % 2 ? 'blue' : 'coral', pants: 'ink' },
         });
     const match: Match = { game: new Battle(people, training), clients: new Map(), finishing: false };
+    if (room) {
+      rooms.delete(room.code);
+      match.game.configureTeams(
+        clients.map((c) => c.username),
+        room.size,
+      );
+      for (const c of clients) lobbies.delete(c.id);
+    }
     match.game.embark();
     for (const c of clients) {
       queue.delete(c.id);
@@ -844,7 +1035,24 @@ export function battleManager(store: MpStore) {
     for (const c of queue.values())
       c.socket.emit('queued', { roster, count: queue.size, seconds: Math.ceil(countdown / hz) });
   }
-  function join(c: Client, training: boolean) {
+  function join(c: Client, training: boolean, mode?: string, code?: string, size = 1) {
+    if (mode === 'host' || mode === 'invite') {
+      if (mode === 'host') {
+        do {
+          code = randomInt(36 ** 5, 36 ** 6)
+            .toString(36)
+            .toUpperCase();
+        } while (rooms.has(code));
+        rooms.set(code, { code, size, clients: [] });
+      }
+      const room = rooms.get(code ?? '');
+      if (!room || room.clients.length >= 48)
+        return c.socket.emit('notice', 'Room unavailable or full. Check your code.');
+      room.clients.push(c);
+      lobbies.set(c.id, room);
+      roster(room);
+      return;
+    }
     if (training) return start([c], true);
     queue.set(c.id, c);
     if (queue.size === 2) countdown = 12 * hz;
@@ -857,6 +1065,14 @@ export function battleManager(store: MpStore) {
     return byPlayer.get(id)?.game.players.find((p) => p.id === id);
   }
   function leave(id: string, disconnected: boolean) {
+    const lobby = lobbies.get(id);
+    if (lobby) {
+      lobbies.delete(id);
+      lobby.clients = lobby.clients.filter((c) => c.id !== id);
+      if (lobby.clients.length) roster(lobby);
+      else rooms.delete(lobby.code);
+      return true;
+    }
     if (queue.delete(id)) {
       if (queue.size < 2) countdown = 0;
       queueUpdate();
@@ -880,7 +1096,7 @@ export function battleManager(store: MpStore) {
         saved: false,
       });
     } else if (!m.finishing) {
-      m.game.damage(p, 200);
+      m.game.damage(p, 200, undefined, true);
       m.clients.get(id)?.emit('result', {
         title: 'Withdrew',
         reason: 'Your placement will be recorded at match end.',
@@ -899,6 +1115,13 @@ export function battleManager(store: MpStore) {
       m.clients.set(id, socket);
       p.absent = 0;
     }
+    socket.on('launch', () => {
+      const r = lobbies.get(id);
+      if (!r || r.clients[0].id !== id) return;
+      if (r.clients.length < 2 * r.size || r.clients.length % r.size)
+        return socket.emit('notice', 'Fill at least two complete teams before launch.');
+      start(r.clients, false, r);
+    });
     socket.on('aim', (raw) => {
       const a = aim.safeParse(raw),
         q = player(id);
@@ -928,7 +1151,7 @@ export function battleManager(store: MpStore) {
     m.finishing = true;
     const winner = g.alive()[0];
     let saved = false;
-    if (!g.training && g.players.length >= 12)
+    if (!g.custom && !g.training && g.players.length >= 12)
       try {
         await store.finishDuel({
           id: randomUUID(),
@@ -944,9 +1167,16 @@ export function battleManager(store: MpStore) {
     for (const p of g.players) {
       if (byPlayer.get(p.id) === m) byPlayer.delete(p.id);
       m.clients.get(p.id)?.emit('result', {
-        title: winner === p ? 'Victory' : winner ? 'Defeat' : 'Draw',
+        title: winner?.team === p.team ? 'Victory' : winner ? 'Defeat' : 'Draw',
+        unranked: g.custom || g.players.length < 12,
         reason:
-          (g.training ? 'Training · no ranked rewards. ' : g.players.length < 12 ? 'Unranked · ' : '') +
+          (g.custom
+            ? 'Private · ' + (g.squad ? 'Team ' + (p.team + 1) + ' · ' + p.revives + ' revives · ' : '')
+            : g.training
+              ? 'Training · no ranked rewards. '
+              : g.players.length < 12
+                ? 'Unranked · '
+                : '') +
           'Place ' +
           (p.place || 1) +
           ' of ' +
@@ -970,7 +1200,7 @@ export function battleManager(store: MpStore) {
     for (const m of games) {
       const g = m.game;
       g.advance();
-      if (g.alive().length <= 1 || (g.training && !g.players[0].hp)) {
+      if (g.done()) {
         void finish(m);
         continue;
       }
@@ -978,5 +1208,12 @@ export function battleManager(store: MpStore) {
       for (const p of g.players) m.clients.get(p.id)?.volatile.emit('frame', g.frame(p));
     }
   }
-  return { join, move, bind, tick, leave, has: (id: string) => queue.has(id) || byPlayer.has(id) };
+  return {
+    join,
+    move,
+    bind,
+    tick,
+    leave,
+    has: (id: string) => lobbies.has(id) || queue.has(id) || byPlayer.has(id),
+  };
 }
