@@ -32,3 +32,10 @@ The network check joins twelve Socket.IO clients, compares shared state, reconne
 ## Google sign-in regression
 
 After building the online server, run `node scripts/check-google.cjs` with Playwright Chromium installed. Set `CHROMIUM_BIN` for a system Chromium executable. This starts an isolated server on localhost port 5196. The browser uses the real Supabase SDK with intercepted provider responses. The test checks the Google redirect, PKCE verifier, account profile, reload and logout. Production credentials and a real Google consent screen still require a separate live test.
+
+## City and Battle Royale development build
+
+- Built the web client and bundled server with `npm run build:online`.
+- The local 48-client Socket.IO test connected independent guest sessions to one seed, selected all nine districts and verified landing. The 12-client scenario in `scripts/check-battle.cjs` exercised a reconnect, withdrawals, a firefight and one recorded victory.
+- The city and battle unit tests cover deployment, unobstructed visitor routes, both doors and roof access, traversal, inter-floor looting, weapon attachments, mask timing, vehicle entry and exit, hidden transforms and survival without shooting.
+- These checks do not measure real mobile frame rates, a full 48-human session or sustained production bandwidth.

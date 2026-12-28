@@ -40,6 +40,7 @@ export function attachMultiplayer(httpServer: HttpServer, env: NodeJS.ProcessEnv
     pingInterval: 20_000,
     pingTimeout: 25_000,
     maxHttpBufferSize: 1e5,
+    perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 1 } },
   });
   const match = new MatchServer(io, store, cfg, (message, extra) => {
     if (env['MP_QUIET'] === '1') return;

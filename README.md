@@ -14,7 +14,9 @@
 
 ## Festival Lockdown · Battle Royale
 
-Choose a landing zone and board a sky ferry with **2–12 players**. Jump, steer your canopy and search the market for supplies. A shot can give away your position. A well-timed decoy can draw a rival into the open.
+Choose one of nine districts and board a sky ferry with **2–48 players**. Jump, steer your canopy and search the market and rooftops for supplies. A shot can give away your position. A well-timed decoy can draw a rival into the open.
+
+Explore 48 enterable houses, climb exterior ladders, or cross the city in a cart or cargo truck. A single Masked Mask lets its carrier copy a festival guest.
 
 Watch the dashed line on the minimap. It marks the next lockdown. As the crowd leaves and the stalls close, cover gets harder to find. The last guest standing wins.
 

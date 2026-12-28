@@ -444,3 +444,34 @@ footer {
   font-size: 14px;
   padding: 10px 0;
 }
+#radar {
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+#radar.wide {
+  z-index: 6;
+  top: 50%;
+  left: 50%;
+  width: min(86vh, 92vw);
+  transform: translate(-50%, -50%);
+  cursor: zoom-out;
+}
+#feed {
+  position: absolute;
+  right: 16px;
+  top: 86px;
+  font-size: 12px;
+  color: #ffe2ae;
+  text-shadow: 1px 1px 3px black;
+  text-align: right;
+}
+#moveInfo {
+  color: #91e5d3;
+  margin-top: 4px;
+  text-transform: capitalize;
+}
+#pack > button {
+  padding: 8px;
+  margin: 2px;
+  font-size: 13px;
+}

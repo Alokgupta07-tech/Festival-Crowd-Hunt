@@ -1,3 +1,4 @@
+import { districts, district, houses } from '../../shared/city';
 import { tools, zone, guns, type Action } from '../../shared/battle';
 import { hz, distance, type Frame } from '../../shared/royale';
 
@@ -12,7 +13,13 @@ const commands: Record<string, Action> = {
   KeyV: 'melee',
   KeyE: 'gadget',
   KeyT: 'cycle',
+  Key1: 'bandage',
+  Key2: 'drink',
   KeyN: 'next',
+  KeyM: 'mask',
+  KeyU: 'ride',
+  KeyY: 'emote',
+  KeyL: 'firemode',
 };
 const labels: Record<Action, string> = {
   pickup: 'Take',
@@ -24,7 +31,13 @@ const labels: Record<Action, string> = {
   melee: 'Melee',
   gadget: 'Use',
   cycle: 'Cycle',
+  bandage: 'Bandage',
+  drink: 'Drink',
   next: 'Spectate',
+  mask: 'Mask',
+  ride: 'Ride / exit',
+  emote: 'Wave',
+  firemode: 'Fire mode',
 };
 export function battleHUD(send: (a: Action) => void) {
   const map = el('radar') as HTMLCanvasElement,
@@ -40,6 +53,8 @@ export function battleHUD(send: (a: Action) => void) {
     hit = -1,
     damage = 0,
     lastStage = -1;
+  map.onclick = () => map.classList.toggle('wide');
+  let takeAt = 0;
   let audio: AudioContext | undefined;
   function sound(freq: number, duration: number, noise = false) {
     if (!audio || audio.state !== 'running' || (el('mute') as HTMLInputElement).checked) return;
@@ -74,6 +89,8 @@ export function battleHUD(send: (a: Action) => void) {
   }
   function reset() {
     active = false;
+    map.classList.remove('wide');
+    takeAt = 0;
     stop();
     previous = 0;
     hit = -1;
@@ -101,7 +118,12 @@ export function battleHUD(send: (a: Action) => void) {
   el('take').onclick = () => send('pickup');
   window.addEventListener('keydown', (e) => {
     if (!active || e.repeat) return;
-    if (e.code === 'KeyI' || e.code === 'Tab') {
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      map.click();
+      return;
+    }
+    if (e.code === 'KeyI') {
       e.preventDefault();
       panel.hidden = !panel.hidden;
     }
@@ -127,7 +149,7 @@ export function battleHUD(send: (a: Action) => void) {
     tick = f.tick;
     document.body.classList.add('combat');
     document.body.classList.toggle('out', b.watching);
-    const a = zone(tick),
+    const a = zone(tick, b.city),
       p = f.self,
       w = b.bag[b.slot];
     if (
@@ -139,8 +161,11 @@ export function battleHUD(send: (a: Action) => void) {
     if (b.effects.some((e) => e.kind === 'blast' && e.end - 9 > previous && distance(p, e) < 20))
       sound(260, 0.38, true);
     if (b.shot > previous) sound(w.gun === 'Shotgun' ? 650 : 1800, 0.18, true);
-    if (b.hit > hit && b.hit > 0) sound(1100, 0.09);
-    if (damage > b.hp) sound(120, 0.25);
+    if (b.hit > hit && b.hit > 0) sound(b.headshot ? 1650 : 1100, 0.09);
+    if (damage > b.hp) {
+      sound(120, 0.25);
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(35);
+    }
     if (lastStage !== a.stage && a.stage > 0) sound(390, 0.7);
     if (b.reloading === 1) sound(2800, 0.08, true);
     if (p.speed > 0 && p.y === 0 && Math.floor(tick / 9) !== Math.floor(previous / 9)) sound(210, 0.09, true);
@@ -150,8 +175,18 @@ export function battleHUD(send: (a: Action) => void) {
     lastStage = a.stage;
     hit = b.hit;
     el('clock').textContent =
-      (b.training ? 'TRAINING · ' : '') + b.alive + ' alive  /  ' + a.title + '  /  ' + a.seconds + 's';
-    const close = b.loot.filter((l) => distance(l, p) < 2).sort((u, v) => distance(p, u) - distance(p, v))[0];
+      (b.training ? 'TRAINING · ' : b.total < 12 ? 'UNRANKED · ' : '') +
+      b.alive +
+      ' alive  /  ' +
+      district(p.x, p.z).name +
+      ' · ' +
+      a.title +
+      '  /  ' +
+      a.seconds +
+      's';
+    const close = b.loot
+      .filter((l) => distance(l, p) < 2 && Math.abs(p.floor + p.y - (l.floor ?? 0)) < 1.8)
+      .sort((u, v) => distance(p, u) - distance(p, v))[0];
     el('hint').textContent = b.watching
       ? 'Eliminated · Place ' + b.place + ' · Spectating'
       : Math.hypot(p.x, p.z) > a.r
@@ -167,6 +202,43 @@ export function battleHUD(send: (a: Action) => void) {
               : b.heat > 35
                 ? 'Exposed · walk to cool down'
                 : 'Last guest standing wins');
+    if (
+      close &&
+      !b.flight &&
+      !b.watching &&
+      tick >= takeAt &&
+      ['Ammo', 'Medkit', 'Festival token', 'Bandage', 'Energy drink', 'Grenade', 'Armor'].includes(
+        close.item,
+      ) &&
+      (el('autoLoot') as HTMLInputElement).checked
+    ) {
+      send('pickup');
+      takeAt = tick + 10;
+    }
+    const car = b.cars[b.ride] ?? b.cars.find((c) => c.hp > 0 && distance(c, p) < 3);
+    el('feed').innerText = b.feed.slice(-3).join('\n');
+    el('moveInfo').textContent = [
+      b.healing
+        ? 'Healing ' + Math.ceil(b.healing / hz) + 's'
+        : b.boost
+          ? 'Boost ' + Math.ceil(b.boost / hz) + 's'
+          : p.swim
+            ? 'Swimming'
+            : p.slide
+              ? 'Sliding'
+              : p.stance,
+      Math.round(p.stamina / 1.8) + '% stamina',
+      car ? 'U · ' + (b.ride >= 0 ? 'Exit' : 'Ride') + ' ' + car.hp + ' HP' : '',
+      b.mask
+        ? b.disguise
+          ? 'Disguise ' + Math.ceil(b.disguise / hz) + 's'
+          : b.maskReady
+            ? 'Mask ' + Math.ceil(b.maskReady / hz) + 's'
+            : 'M · Mask'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     el('take').hidden = !!b.flight || !close;
     (el('shoot') as HTMLButtonElement).disabled = !!b.flight;
     (el('ads') as HTMLButtonElement).disabled = !!b.flight;
@@ -178,7 +250,14 @@ export function battleHUD(send: (a: Action) => void) {
       'HP ' + b.hp + '   ◆ ' + b.armor + '   /   ' + b.kills + ' KOs   /   Heat ' + b.heat + '%';
     el('health').style.width = b.hp + '%';
     el('gun').textContent =
-      w.gun + '  ' + w.mag + ' / ' + b.ammo + (b.reloading ? ' · Reloading' : !w.mag ? ' · R to reload' : '');
+      w.gun +
+      ' · ' +
+      b.mode +
+      '  ' +
+      w.mag +
+      ' / ' +
+      b.ammo +
+      (b.reloading ? ' · Reloading' : !w.mag ? ' · R to reload' : '');
     el('tool').textContent =
       b.gadget +
       ' ×' +
@@ -186,7 +265,15 @@ export function battleHUD(send: (a: Action) => void) {
       (b.cooldown ? ' · ' + Math.ceil(b.cooldown / hz) + 's' : '');
     el('inventory').textContent =
       b.bag
-        .map((g, i) => (i === b.slot ? '◆ ' : '') + g.gun + ' ' + g.mag + '/' + guns[g.gun].mag)
+        .map(
+          (g, i) =>
+            (i === b.slot ? '◆ ' : '') +
+            g.gun +
+            ' ' +
+            g.mag +
+            '/' +
+            (guns[g.gun].mag + (b.fittings.includes('Magazine') ? 5 : 0)),
+        )
         .join('   /   ') +
       '\nMedkits ' +
       b.meds +
@@ -194,12 +281,18 @@ export function battleHUD(send: (a: Action) => void) {
       b.grenades +
       '  •  Tokens ' +
       b.tokens +
+      '\nBandages ' +
+      b.bandages +
+      '  •  Drinks ' +
+      b.drinks +
+      '  •  Melee blade\nFitted · ' +
+      (b.fittings.join(' / ') || 'None') +
       '\n' +
       tools.map((name, i) => name + ' ×' + b.charges[i]).join('   ');
-    reticle.textContent = tick - b.hit < 5 ? '×' : tick - b.shot < 3 ? '✳' : '+';
-    reticle.style.color = tick - b.hit < 5 ? '#ff754d' : 'white';
+    reticle.textContent = tick - b.hit < 5 ? (b.headshot ? '✹' : '×') : tick - b.shot < 3 ? '✳' : '+';
+    reticle.style.color = b.headshot && tick - b.hit < 5 ? '#ff754d' : 'white';
     if (b.flight) {
-      const district = ['North market', 'Promenade', 'Gardens'][b.flight.region];
+      const district = districts[b.flight.region].name;
       el('clock').textContent = district + ' · Deployment · ' + b.flight.seconds + 's';
       el('hint').textContent = b.flight.riding
         ? 'Sky ferry · Jump to glide'
@@ -207,14 +300,27 @@ export function battleHUD(send: (a: Action) => void) {
           ? 'Steer with movement · Sprint to dive'
           : 'Landed · Waiting for the field';
     }
-    const k = 3.35;
+    const wide = map.classList.contains('wide') || !!b.flight,
+      k = wide ? 0.88 : 2.55;
+    ctx.setTransform(3, 0, 0, 3, 0, 0);
     ctx.clearRect(0, 0, 144, 144);
     ctx.save();
     ctx.translate(72, 72);
     ctx.scale(k, k);
-    ctx.fillStyle = '#fff2';
-    ctx.fillRect(-13, -19, 26, 38);
-    ctx.lineWidth = 0.46;
+    if (!wide) ctx.translate(-p.x, -p.z);
+    for (const d of districts) {
+      ctx.fillStyle = '#' + d.color.toString(16).padStart(6, '0') + '65';
+      ctx.fillRect(d.x - 25.7, d.z - 25.7, 51.4, 51.4);
+    }
+    ctx.fillStyle = '#ffffff44';
+    for (const h of houses) ctx.fillRect(h.x - 4, h.z - 5, 8, 10);
+    ctx.fillStyle = '#5cf';
+    for (const c of b.cars) if (c.hp > 0) ctx.fillRect(c.x - 1, c.z - 2, 2, 4);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold ' + (wide ? 6 : 3) + 'px sans-serif';
+    for (const d of districts) ctx.fillText(d.name, d.x, d.z - 10);
+    ctx.lineWidth = 1 / k;
     for (const r of [a.r, a.next]) {
       ctx.strokeStyle = r === a.r ? '#ffc66e' : '#fff9';
       ctx.setLineDash(r === a.r ? [] : [1, 1]);
@@ -232,6 +338,7 @@ export function battleHUD(send: (a: Action) => void) {
       ctx.fillRect(e.x - 0.7, e.z - 0.7, 1.4, 1.4);
     ctx.translate(p.x, p.z);
     ctx.rotate(-yaw);
+    ctx.scale(2.6 / k, 2.6 / k);
     ctx.fillStyle = '#68ffed';
     ctx.beginPath();
     ctx.moveTo(0, -2);

@@ -26,7 +26,7 @@
         <details>
           <summary>How to play</summary>
           <p>
-            Battle Royale · 2–12 guests. Follow the gold perimeter as districts close. Aim with the mouse,
+            Battle Royale · 2–48 guests. Follow the gold perimeter as districts close. Aim with the mouse,
             fire with left click and zoom with right click. Use F for loot, B for cover and I for your
             inventory. Red signals can be decoys. Training uses five bots and never affects account records.
           </p>
@@ -63,7 +63,17 @@
             </select></label
           >
           <div id="roster" hidden></div>
-          <button id="battle">Battle Royale</button>
+          <details>
+            <summary>Camera &amp; loot</summary>
+            <label>Field of view<input type="range" id="fov" min="50" max="100" value="65" /></label
+            ><label
+              >Sensitivity<input type="range" id="sens" min="0.05" max="8" value="1" step="0.05" /></label
+            ><label><input type="checkbox" id="invert" />Invert vertical look</label
+            ><label><input type="checkbox" id="autoRun" />Auto-sprint</label
+            ><label><input type="checkbox" id="autoLoot" />Auto-pick supplies</label>
+          </details>
+          <button hidden id="offer">Leave queue and train with bots</button
+          ><button id="battle">Battle Royale</button>
           <button id="training" class="outline">Train vs bots</button><br />
           <button id="queue" class="outline">Find duel</button>
           <button id="practice" class="outline">Rehearse solo</button>
@@ -93,13 +103,21 @@
       <div id="hint"></div>
       <button id="leave">Leave</button>
       <div id="battleUI">
-        <canvas id="radar" width="144" height="144" aria-label="Lockdown map"></canvas>
+        <canvas
+          id="radar"
+          width="432"
+          height="432"
+          title="Tab · Toggle city map"
+          aria-label="Lockdown map"
+        ></canvas>
+        <div id="feed"></div>
         <div id="cross">+</div>
         <div id="hud">
           <div id="vitals"></div>
           <div id="health"></div>
           <strong id="gun"></strong>
           <div id="tool"></div>
+          <div id="moveInfo"></div>
         </div>
         <div id="battleActions">
           <button id="take" hidden></button><button id="bag">I · Pack</button><button id="ads">Aim</button
@@ -108,6 +126,9 @@
         <div id="pack" hidden>
           <div id="inventory"></div>
           <div id="commands"></div>
+          <button id="duck">C · Crouch</button><button id="low">Z · Prone</button
+          ><button id="side">K · Shoulder</button>
+          <p>J / O · Lean &nbsp; Tab · City map &nbsp; B · Blend or dive</p>
         </div>
         <button id="spectate">N · Next guest</button>
       </div>

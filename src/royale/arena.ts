@@ -17,13 +17,17 @@ export function armament(root: T.Group) {
   const barrel = part(0.047, 0.055, 0.39, 0, 0.31),
     mag = part(0.06, 0.17, 0.1, -0.11, 0.09),
     scope = part(0.058, 0.06, 0.22, 0.079, 0.01, trim);
+  const grip = part(0.05, 0.16, 0.05, -0.09, 0.21, trim);
   weapon.position.set(-0.12, 1.26, 0.45);
   root.add(weapon);
   weapon.visible = false;
-  return (gun: Gun | null, recoil = 0, height = 0, slope = 0, reload = false) => {
+  return (gun: Gun | null, recoil = 0, height = 0, slope = 0, reload = false, mods: string[] = []) => {
     weapon.visible = !!gun;
     barrel.visible = mag.visible = gun !== 'Pistol';
-    scope.visible = gun === 'Marksman';
+    scope.visible = gun === 'Marksman' || mods.includes('Sight');
+    mag.scale.y = mods.includes('Magazine') ? 1.5 : 1;
+    barrel.scale.z = mods.includes('Muzzle') ? 1.5 : 1;
+    grip.visible = mods.includes('Grip');
     weapon.position.y = height + (reload ? 1.06 : 1.26);
     weapon.rotation.x = reload ? 0.68 : -recoil - Math.atan(slope);
     weapon.position.z = 0.45 - recoil * 0.28;
@@ -74,7 +78,7 @@ export function surroundings(scene: T.Scene) {
   group.add(barrier, edge, crates, strips, signals, shutters);
   for (const g of [crates, strips, signals]) g.frustumCulled = false;
   // Each sky ferry folds into a striped canopy as its passenger jumps.
-  const craft = Array.from({ length: 12 }, (_, i) => {
+  const craft = Array.from({ length: 48 }, (_, i) => {
     const rig = new T.Group();
     const basket = new T.Mesh(
       new T.CylinderGeometry(0.72, 0.57, 0.55, 12, 1, true),
@@ -106,7 +110,7 @@ export function surroundings(scene: T.Scene) {
   return (f: Frame | null) => {
     group.visible = !!f?.battle;
     if (!f?.battle) return;
-    const area = zone(f.tick);
+    const area = zone(f.tick, f.battle.city);
     shutters.visible = area.stage >= 2;
     barrier.scale.set(area.r, 1, area.r);
     edge.scale.set(area.r, area.r, 1);
@@ -125,7 +129,7 @@ export function surroundings(scene: T.Scene) {
     crates.count = strips.count = Math.min(b.loot.length, 160);
     for (let i = 0; i < crates.count; i++) {
       const l = b.loot[i];
-      object.position.set(l.x, 0.18, l.z);
+      object.position.set(l.x, 0.18 + (l.floor ?? 0), l.z);
       object.scale.setScalar(1);
       object.updateMatrix();
       crates.setMatrixAt(i, object.matrix);
@@ -135,7 +139,7 @@ export function surroundings(scene: T.Scene) {
     signals.count = 0;
     for (const e of b.effects) {
       if (signals.count >= 256) break;
-      const size = e.kind === 'smoke' ? 3 : e.kind === 'blast' ? 1.9 : e.kind === 'trace' ? 0.08 : 0.16;
+      const size = e.kind === 'smoke' ? 6 : e.kind === 'blast' ? 1.9 : e.kind === 'trace' ? 0.08 : 0.16;
       const color = {
         smoke: 0x9d9baf,
         blast: 0xff6622,

@@ -1,13 +1,14 @@
+import { population } from './city.ts';
 import { z } from 'zod';
 import { hz, visitors, type Body, type Look } from './royale.ts';
 
 export const guns = {
   Pistol: { damage: 28, range: 22, interval: 7, mag: 10, reload: 26, kick: 0.045 },
-  Carbine: { damage: 23, range: 32, interval: 3, mag: 24, reload: 36, kick: 0.06 },
-  SMG: { damage: 16, range: 15, interval: 2, mag: 30, reload: 32, kick: 0.09 },
-  Shotgun: { damage: 72, range: 8, interval: 18, mag: 5, reload: 42, kick: 0.17 },
-  Marksman: { damage: 85, range: 44, interval: 24, mag: 4, reload: 48, kick: 0.13 },
-  Blade: { damage: 48, range: 2, interval: 10, mag: 0, reload: 0, kick: 0 },
+  Carbine: { damage: 32, range: 54, interval: 2, mag: 30, reload: 42, kick: 0.06 },
+  SMG: { damage: 24, range: 23, interval: 2, mag: 25, reload: 42, kick: 0.09 },
+  Shotgun: { damage: 72, range: 8, interval: 12, mag: 2, reload: 42, kick: 0.17 },
+  Marksman: { damage: 72, range: 100, interval: 8, mag: 10, reload: 56, kick: 0.13 },
+  Blade: { damage: 55, range: 2.5, interval: 16, mag: 0, reload: 0, kick: 0 },
 };
 export type Gun = keyof typeof guns;
 export const tools = [
@@ -20,7 +21,20 @@ export const tools = [
   'Disguise kit',
 ] as const;
 export type Tool = (typeof tools)[number];
-export type Item = Gun | Tool | 'Armor' | 'Medkit' | 'Ammo' | 'Grenade' | 'Festival token';
+export const fittings = ['Sight', 'Magazine', 'Grip', 'Muzzle'] as const;
+export type Fitting = (typeof fittings)[number];
+export type Item =
+  | Fitting
+  | 'Bandage'
+  | 'Energy drink'
+  | Gun
+  | Tool
+  | 'Armor'
+  | 'Medkit'
+  | 'Ammo'
+  | 'Grenade'
+  | 'Festival token'
+  | 'Masked Mask';
 export const action = z.enum([
   'pickup',
   'drop',
@@ -31,7 +45,13 @@ export const action = z.enum([
   'cycle',
   'grenade',
   'melee',
+  'bandage',
+  'drink',
   'next',
+  'mask',
+  'firemode',
+  'ride',
+  'emote',
 ]);
 export type Action = z.infer<typeof action>;
 export const aim = z
@@ -44,9 +64,10 @@ export const aim = z
   })
   .strict();
 export type Point = { x: number; z: number };
-export type Loot = Point & { item: Item; rarity: number; count: number };
+export type Loot = Point & { floor?: number; item: Item; rarity: number; count: number };
 export type Effect = Point & {
   kind: 'smoke' | 'grenade' | 'decoy' | 'noise' | 'sensor' | 'blast' | 'shot' | 'trace';
+  look?: Look;
   end: number;
   owner: number;
 };
@@ -59,24 +80,52 @@ export const stages = [
   { at: 120, r: 4, title: 'Final arena' },
   { at: 147, r: 1.6, title: 'Last stand' },
 ];
-export function zone(tick: number) {
+const cityStages = [120, 91, 72, 55, 36, 18, 9, 4, 1.6].map((r, i) => ({
+  r,
+  at: i * 90,
+  title: [
+    'Festival open',
+    'Outer cordon',
+    'Quays closed',
+    'District gates',
+    'Inner wards',
+    'Promenade',
+    'Clock stage',
+    'Final arena',
+    'Last stand',
+  ][i],
+}));
+export function zone(tick: number, city = false) {
+  const phases = city ? cityStages : stages;
   const sec = Math.max(0, tick) / hz;
-  const i = stages.filter((s) => s.at <= sec).length - 1;
-  const current = stages[i],
-    next = stages[i + 1];
-  const seconds = Math.max(0, Math.ceil((next?.at ?? 165) - sec));
+  const i = phases.filter((s) => s.at <= sec).length - 1;
+  const current = phases[i],
+    next = phases[i + 1];
+  const seconds = Math.max(0, Math.ceil((next?.at ?? (city ? 780 : 165)) - sec));
   return {
     stage: i,
     title: current.title,
     seconds,
     r: current.r,
     next: next?.r ?? 0,
-    warning: seconds <= 10,
-    crowd: Math.max(0, Math.floor(visitors * (1 - Math.min(1, sec / 120)))),
+    warning: seconds <= (city ? 45 : 10),
+    crowd: Math.max(
+      0,
+      Math.floor((city ? population : visitors) * (1 - Math.min(1, sec / (city ? 630 : 120)))),
+    ),
   };
 }
 export type BattleFrame = {
   flight?: { seconds: number; riding: boolean; region: number; aboard: number[]; self: number };
+  city: boolean;
+  mask: boolean;
+  disguise: number;
+  maskReady: number;
+  feed: string[];
+  headshot: boolean;
+  mode: string;
+  cars: Vehicle[];
+  ride: number;
   ack: number;
   training: boolean;
   alive: number;
@@ -88,6 +137,11 @@ export type BattleFrame = {
   armor: number;
   ammo: number;
   meds: number;
+  fittings: Fitting[];
+  bandages: number;
+  drinks: number;
+  boost: number;
+  healing: number;
   grenades: number;
   tokens: number;
   bag: Inventory;
@@ -107,3 +161,12 @@ export type BattleFrame = {
   weapon: Gun | null;
 };
 export type Participant = { id: string; look: Look; landing?: number };
+
+export type Vehicle = Point & {
+  truck: boolean;
+  speed: number;
+  yaw: number;
+  hp: number;
+  seats: number[];
+  flat: boolean;
+};

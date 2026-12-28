@@ -1,19 +1,14 @@
+import { districts, outskirts, houses, inWater } from '../../shared/city.ts';
+import { visitor, nearestGuest, openCity as free, type Look } from '../../shared/royale.ts';
+import type { Vehicle } from '../../shared/battle.ts';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Socket } from 'socket.io';
 import { createRng } from '../../src/core/rng.ts';
-import {
-  distance,
-  free,
-  hz,
-  idle,
-  spawn,
-  step,
-  type Body,
-  type Input,
-  type Frame,
-} from '../../shared/royale.ts';
+import { distance, hz, idle, spawn, step, type Body, type Input, type Frame } from '../../shared/royale.ts';
 import {
   guns,
+  fittings,
+  type Fitting,
   tools,
   zone,
   action,
@@ -36,8 +31,19 @@ export function fighter(person: Participant, index: number, total: number) {
   Object.assign(body, { x: 6 * Math.sin(angle), z: 13 * Math.cos(angle), yaw: angle + Math.PI });
   return {
     id: person.id,
-    region: person.landing ?? index % 3,
+    region: person.landing ?? index % 9,
     riding: true,
+    ride: -1,
+    mask: false,
+    maskReady: 0,
+    disguise: 0,
+    original: person.look,
+    mode: 0,
+    burst: 0,
+    trigger: false,
+    headshot: false,
+    spent: tools.map(() => 0),
+    timers: tools.map(() => 0),
     index,
     body,
     keys: { ...idle },
@@ -49,6 +55,11 @@ export function fighter(person: Participant, index: number, total: number) {
     armor: 0,
     ammo: 40,
     meds: 1,
+    bandages: 1,
+    drinks: 0,
+    boost: 0,
+    small: false,
+    fittings: [] as Fitting[],
     grenades: 1,
     tokens: 0,
     bag: [{ gun: 'Pistol', mag: 10 }] as Inventory,
@@ -74,10 +85,18 @@ export function fighter(person: Participant, index: number, total: number) {
   };
 }
 export type Fighter = ReturnType<typeof fighter>;
-function clear(a: Point, b: Point) {
+function clear(a: Point & { floor?: number }, b: Point & { floor?: number }) {
   const n = Math.ceil(distance(a, b) * 5);
   for (let i = 1; i < n; i++)
-    if (!free(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, 0)) return false;
+    if (
+      !free(
+        a.x + ((b.x - a.x) * i) / n,
+        a.z + ((b.z - a.z) * i) / n,
+        0,
+        (a.floor ?? 0) + (((b.floor ?? 0) - (a.floor ?? 0)) * i) / n,
+      )
+    )
+      return false;
   return true;
 }
 function notice(p: Fighter, t: number, msg: string) {
@@ -106,12 +125,114 @@ function project(p: Fighter, range: number) {
 }
 export class Battle {
   flight = 0;
+  city = false;
+  feed: string[] = [];
+  cars: Vehicle[] = [-52, 0, 52].flatMap((z) =>
+    [-1, 1].map((d) => ({
+      x: d * 25,
+      z,
+      truck: d > 0,
+      hp: d > 0 ? 320 : 180,
+      seats: [],
+      yaw: 0,
+      speed: 0,
+      flat: false,
+    })),
+  );
+  exit(p: Fighter) {
+    const car = this.cars[p.ride];
+    if (!car) return;
+    car.seats = car.seats.filter((i) => i !== p.index);
+    car.speed = 0;
+    p.ride = -1;
+    for (let i = 0; i < 8; i++) {
+      const x = car.x + 2.8 * Math.cos((i * Math.PI) / 4),
+        z = car.z + 2.8 * Math.sin((i * Math.PI) / 4);
+      if (free(x, z)) {
+        Object.assign(p.body, { x, z });
+        break;
+      }
+    }
+  }
+  drive() {
+    for (const c of this.cars) {
+      if (!c.seats.length) continue;
+      const driver = this.players[c.seats[0]],
+        k = driver.keys;
+      const len = this.tick - driver.last > 10 ? 0 : Math.hypot(k.x, k.z);
+      if (len > 0.05) c.yaw = Math.atan2(k.x, k.z);
+      c.speed += ((c.truck ? 9 : 12) * (c.flat ? 0.38 : 1) * Math.min(1, len) - c.speed) * 0.18;
+      const x = c.x + (Math.sin(c.yaw) * c.speed) / hz,
+        z = c.z + (Math.cos(c.yaw) * c.speed) / hz;
+      if (free(x, z, 1.5) && !inWater(x, z)) {
+        c.x = x;
+        c.z = z;
+      } else c.speed = 0;
+      for (const id of c.seats)
+        Object.assign(this.players[id].body, { x: c.x, z: c.z, yaw: c.yaw, speed: c.speed, cover: -1 });
+    }
+  }
+  unmask(p: Fighter) {
+    if (p.disguise) {
+      Object.assign(p.body, {
+        shirt: p.original.shirt,
+        pants: p.original.pants,
+        features: p.original.features,
+      });
+      p.disguise = 0;
+    }
+  }
+  mimic(p: Fighter) {
+    const n = nearestGuest(p.body, this.tick, this.seed, -1, zone(this.tick, this.city).crowd);
+    if (n.id < 0 || n.metres > 8) {
+      notice(p, this.tick, 'Move within 8 m of a guest');
+      return false;
+    }
+    const { shirt, pants, features } = visitor(n.id, this.tick, this.seed);
+    Object.assign(p.body, { shirt, pants, features });
+    p.disguise = this.tick + 20 * hz;
+    p.heat = 0;
+    return true;
+  }
   // The combat clock is frozen until everyone has touched down.
   embark() {
+    this.city = true;
     this.flight = 8 * hz;
+    this.loot.push({ x: 0, z: 0, item: 'Masked Mask', rarity: 4, count: 1 });
+    for (const d of outskirts) {
+      const stock: Item[] = [
+        'Carbine',
+        'SMG',
+        'Marksman',
+        'Shotgun',
+        'Ammo',
+        'Armor',
+        'Medkit',
+        'Grenade',
+        ...tools,
+        'Festival token',
+      ];
+      for (let j = 0; j < 16; j++) {
+        const item = stock[(j + this.seed) % 16];
+        this.loot.push({
+          x: d.x + (j % 2 ? 4 : -4),
+          z: d.z + Math.floor(j / 2) * 5 - 17,
+          item,
+          count: item in guns ? guns[item as Gun].mag : item === 'Ammo' ? 30 : 1,
+          rarity: item in guns ? 2 : 1,
+        });
+      }
+    }
+    houses.forEach((h, i) => {
+      this.loot.push({ x: h.x + 1, z: h.z, floor: 3.6, count: 1, item: fittings[i % 4], rarity: 2 });
+      this.loot.push({ x: h.x, z: h.z + 3, count: 1, item: i % 2 ? 'Bandage' : 'Energy drink', rarity: 1 });
+    });
+    for (const h of houses)
+      this.loot.push({ x: h.x, z: h.z, count: 24, item: h.z > 27 ? 'Medkit' : 'Ammo', rarity: 0 });
     for (const p of this.players) {
-      p.body.x = ((p.index % 6) - 2.5) * 2;
-      p.body.z = (p.region - 1) * 11 + (p.index < 6 ? -1 : 1) + 4;
+      const d = districts[p.region];
+      p.body.x = d.x + ((p.index % 6) - 2.5) * 2;
+      p.body.z = d.z + (Math.floor(p.index / 6) - 3.5) * 2 + 4;
       p.body.y = 8;
     }
   }
@@ -184,37 +305,71 @@ export class Battle {
     return this.players.filter((p) => p.hp > 0);
   }
   effect(kind: Effect['kind'], p: Fighter, ticks: number, pt: Point = p.body) {
-    this.effects.push({ kind, owner: p.index, x: pt.x, z: pt.z, end: this.tick + ticks });
+    this.effects.push({
+      kind,
+      look:
+        kind === 'decoy'
+          ? { shirt: p.body.shirt, pants: p.body.pants, features: p.body.features }
+          : undefined,
+      owner: p.index,
+      x: pt.x,
+      z: pt.z,
+      end: this.tick + ticks,
+    });
   }
   damage(p: Fighter, n: number, killer?: Fighter) {
     if (!p.hp) return;
-    const absorbed = killer ? Math.min(p.armor, Math.ceil(n * 0.65)) : 0;
+    this.unmask(p);
+    p.body.hitAt = this.tick;
+    const absorbed = killer ? Math.min(p.armor, Math.ceil(n * 0.3)) : 0;
     p.armor -= absorbed;
     p.hp = Math.max(0, p.hp - n + absorbed);
     p.heal = 0;
     if (p.hp) return;
+    this.exit(p);
+    this.feed.unshift((killer ? 'Guest ' + (killer.index + 1) : 'Lockdown') + ' → Guest ' + (p.index + 1));
+    this.feed.length = Math.min(3, this.feed.length);
+    if (p.mask) {
+      this.loot.push({
+        item: 'Masked Mask',
+        floor: p.body.floor,
+        rarity: 4,
+        count: 1,
+        x: p.body.x,
+        z: p.body.z,
+      });
+      p.mask = false;
+    }
     p.place = this.alive().length + 1;
     if (killer && killer !== p) {
       killer.kills++;
       notice(killer, this.tick, 'Elimination · ' + killer.kills);
     }
     const { x, z } = p.body;
-    for (const w of p.bag) this.loot.push({ x, z, item: w.gun, count: w.mag, rarity: 2 });
-    if (p.ammo) this.loot.push({ x: x + 0.2, z, item: 'Ammo', count: p.ammo, rarity: 0 });
+    for (const w of p.bag)
+      this.loot.push({ x, z, floor: p.body.floor, item: w.gun, count: w.mag, rarity: 2 });
+    if (p.ammo)
+      this.loot.push({ x: x + 0.2, z, floor: p.body.floor, item: 'Ammo', count: p.ammo, rarity: 0 });
   }
   pickup(p: Fighter) {
     const a = p.body;
     const l = this.loot
-      .filter((q) => distance(q, a) < 2 && clear(a, q))
+      .filter((q) => distance(q, a) < 2 && Math.abs(a.floor + a.y - (q.floor ?? 0)) < 1.8 && clear(a, q))
       .sort((u, v) => distance(u, a) - distance(v, a))[0];
     if (!l) return notice(p, this.tick, 'Move closer to a supply case');
     const item = l.item;
-    if (item in guns) {
+    if (item === 'Bandage') p.bandages++;
+    else if (item === 'Energy drink') p.drinks++;
+    else if (fittings.includes(item as Fitting)) {
+      if (p.fittings.includes(item as Fitting)) return notice(p, this.tick, 'Already fitted');
+      p.fittings.push(item as Fitting);
+    } else if (item === 'Masked Mask') p.mask = true;
+    else if (item in guns) {
       const weapon = { gun: item as Gun, mag: l.count };
       if (p.bag.length === 2) this.drop(p);
       p.slot = p.bag.push(weapon) - 1;
       p.reload = 0;
-    } else if (item === 'Armor') p.armor = Math.min(100, p.armor + 50);
+    } else if (item === 'Armor') p.armor = Math.min(50, p.armor + 50);
     else if (item === 'Ammo') p.ammo += l.count;
     else if (item === 'Medkit') p.meds++;
     else if (item === 'Grenade') p.grenades++;
@@ -229,47 +384,76 @@ export class Battle {
   drop(p: Fighter) {
     if (p.bag.length < 2) return notice(p, this.tick, 'Keep your last weapon');
     const w = p.bag.splice(p.slot, 1)[0];
-    this.loot.push({ x: p.body.x, z: p.body.z, item: w.gun, rarity: 2, count: w.mag });
+    this.loot.push({ x: p.body.x, z: p.body.z, floor: p.body.floor, item: w.gun, rarity: 2, count: w.mag });
     p.slot = 0;
     p.reload = 0;
   }
   gadget(p: Fighter) {
     const t = this.tick;
-    if (p.cooldown > t || !p.charges[p.tool]) return notice(p, t, 'Gadget unavailable');
+    if (p.timers[p.tool] > t || !p.charges[p.tool] || p.spent[p.tool] >= [3, 99, 99, 2, 99, 99, 99][p.tool])
+      return notice(p, t, 'Gadget unavailable');
     const kind = tools[p.tool];
     switch (kind) {
       case 'Echo scanner':
-        p.scan = t + 60;
+        p.scan = t + 50;
         break;
       case 'Trace lens':
-        p.lens = t + 100;
+        p.lens = t + 400;
         break;
       case 'Decoy projector':
-        this.effect('decoy', p, 120, project(p, 6));
+        this.effect('decoy', p, 300, project(p, 6));
         break;
       case 'Noise maker':
-        this.effect('noise', p, 90, project(p, 10));
+        this.effect('noise', p, 120, project(p, 10));
         break;
       case 'Smoke device':
-        this.effect('smoke', p, 105);
+        this.effect('smoke', p, 240);
         break;
       case 'Motion sensor':
-        this.effect('sensor', p, 240);
+        this.effect('sensor', p, 400, project(p, 8));
         break;
       case 'Disguise kit':
-        p.body.shirt = p.body.shirt === 'ink' ? 'sage' : 'ink';
+        if (this.city && !this.mimic(p)) return;
         p.body.ready = 0;
         p.heat = 0;
         break;
     }
     p.charges[p.tool]--;
-    p.cooldown = t + hz * 6;
+    p.spent[p.tool]++;
+    p.cooldown = p.timers[p.tool] = t + hz * [35, 20, 45, 20, 30, 40, 60][p.tool];
     notice(p, t, kind + ' deployed');
   }
   use(p: Fighter, cmd: Action) {
     const t = this.tick,
       w = p.bag[p.slot],
       g = guns[w.gun];
+    if (cmd === 'ride') {
+      if (p.ride >= 0) return this.exit(p);
+      const i = this.cars.findIndex(
+        (c) => c.hp > 0 && distance(c, p.body) < 3 && c.seats.length < (c.truck ? 4 : 2) && clear(p.body, c),
+      );
+      if (i < 0 || p.body.floor || p.body.y) return notice(p, t, 'Stand beside a vehicle');
+      reveal(p, t);
+      p.ride = i;
+      this.cars[i].seats.push(p.index);
+      p.heal = p.reload = 0;
+      return;
+    }
+    if (p.ride >= 0) return;
+    if (cmd === 'firemode') {
+      p.mode = (p.mode + 1) % 3;
+      p.burst = 0;
+      return;
+    }
+    if (cmd === 'mask') {
+      if (!p.mask || t < p.maskReady) return notice(p, t, 'Mask unavailable');
+      if (this.mimic(p)) p.maskReady = t + 60 * hz;
+      return;
+    }
+    if (cmd === 'emote' || cmd === 'grenade' || cmd === 'pickup' || cmd === 'switch' || cmd === 'melee') {
+      p.body.motion = cmd;
+      p.body.motionAt = t;
+    }
     if (cmd === 'cycle') {
       for (let i = 1; i <= tools.length; i++)
         if (p.charges[(p.tool + i) % tools.length]) {
@@ -286,11 +470,22 @@ export class Battle {
     reveal(p, t);
     if (cmd === 'pickup') this.pickup(p);
     if (cmd === 'drop') this.drop(p);
+    if (cmd === 'drink' && p.drinks && p.boost <= t) {
+      p.drinks--;
+      p.boost = t + hz * 25;
+    }
+    if (cmd === 'bandage' && p.bandages && p.hp < 100 && !p.heal) {
+      p.small = true;
+      p.heal = t + hz * 3;
+      notice(p, t, 'Bandaging · stay still');
+    }
     if (cmd === 'heal' && p.meds && p.hp < 100 && !p.heal) {
-      p.heal = t + 40;
+      p.small = false;
+      p.heal = t + (this.city ? 6 * hz : 40);
       notice(p, t, 'Healing · stay still');
     }
-    if (cmd === 'reload' && p.ammo && w.mag < g.mag && !p.reload) p.reload = t + g.reload;
+    if (cmd === 'reload' && p.ammo && w.mag < g.mag + (p.fittings.includes('Magazine') ? 5 : 0) && !p.reload)
+      p.reload = t + Math.ceil(g.reload * (w.mag ? 1 : 1.3));
     if (cmd === 'gadget') this.gadget(p);
     if (cmd === 'melee') this.fire(p, true);
     if (cmd === 'grenade' && p.grenades && t >= p.ready) {
@@ -304,23 +499,31 @@ export class Battle {
     const t = this.tick,
       w = p.bag[p.slot],
       g = guns[blade ? 'Blade' : w.gun];
-    if (t < p.ready || p.reload || p.heal) return;
+    if (p.body.vault || p.ride >= 0 || p.body.swim || t < p.ready || p.reload || p.heal) return;
     if (!blade && !w.mag) {
       this.use(p, 'reload');
       return;
     }
     reveal(p, t);
+    this.unmask(p);
     p.ready = t + g.interval;
     p.heat = 100;
-    const kick = t - p.shot < 12 ? g.kick * (p.aim.zoom ? 0.2 : 0.7) : 0;
+    const kick =
+      t - p.shot < 12
+        ? (p.body.stance === 'stand' ? 1 : 0.48) *
+          g.kick *
+          (p.fittings.includes('Grip') ? 0.6 : 1) *
+          (p.aim.zoom ? 0.2 : 0.7)
+        : 0;
     const dir = direction(p.aim.yaw + (t % 2 ? kick : -kick));
     if (!blade) {
       w.mag--;
-      this.effect('shot', p, 5);
+      if (!p.fittings.includes('Muzzle')) this.effect('shot', p, 5);
     }
     p.shot = t;
     // Rewind only target movement, for at most three simulation ticks.
     const lag = Math.min(3, Math.max(0, t - p.aim.tick));
+    let multiplier = 1;
     let victim: Fighter | undefined,
       best = g.range + 0.001;
     for (const q of this.alive()) {
@@ -329,18 +532,57 @@ export class Battle {
       const x = b.x - p.body.x,
         z = b.z - p.body.z,
         d = Math.hypot(x, z);
-      if (d >= best || b.cover >= 0 || x * dir.x + z * dir.z <= 0 || !clear(p.body, b)) continue;
+      if (d >= best || b.cover >= 0 || x * dir.x + z * dir.z <= 0) continue;
       const width = blade ? 1.25 : w.gun === 'Shotgun' ? 0.9 : 0.44;
-      const height = 1.24 + p.body.y - b.y + (blade ? 0 : (p.aim.slope ?? 0) * d);
-      if (Math.abs(x * dir.z - z * dir.x) > width || height < 0 || height > 1.86) continue;
-      if (height > 1.55 && !blade && Math.abs(x * dir.z - z * dir.x) > 0.23) continue;
+      const top = b.swim ? 0.75 : b.stance === 'crouch' ? 1.16 : b.stance === 'prone' ? 0.55 : 1.86;
+      const height = blade
+        ? top * 0.5
+        : (p.body.stance === 'stand' ? 1.24 : p.body.stance === 'crouch' ? 0.9 : 0.38) +
+          p.body.floor -
+          b.floor +
+          p.body.y -
+          b.y +
+          (blade ? 0 : (p.aim.slope ?? 0) * d);
+      if (Math.abs(x * dir.z - z * dir.x) > width || height < 0 || height > top || !clear(p.body, b))
+        continue;
+      if (height > top - 0.28 && !blade && Math.abs(x * dir.z - z * dir.x) > 0.23) continue;
+      multiplier = blade ? 1 : height > top - 0.28 ? 2 : height < top * 0.4 ? 0.75 : 1;
       best = d;
       victim = q;
     }
+    const inline = (q: Point, r: number) => {
+      const x = q.x - p.body.x,
+        z = q.z - p.body.z;
+      return (
+        distance(q, p.body) < best &&
+        x * dir.x + z * dir.z > 0 &&
+        Math.abs(x * dir.z - z * dir.x) < r &&
+        clear(p.body, q)
+      );
+    };
+    const decoy = this.effects.find((e) => e.kind === 'decoy' && inline(e, 0.5));
+    if (decoy) {
+      decoy.end = t;
+      return;
+    }
+    const car = this.cars.find((c) => c.hp > 0 && inline(c, 1.15));
+    if (car) {
+      car.hp = Math.max(0, car.hp - g.damage);
+      if (p.aim.slope < -0.1) car.flat = true;
+      if (!car.hp) {
+        for (const id of [...car.seats]) this.exit(this.players[id]);
+        this.effect('blast', p, 9, car);
+        for (const q of this.alive()) if (distance(q.body, car) < 5) this.damage(q, 65, p);
+      }
+      return;
+    }
     if (victim) {
+      p.headshot = multiplier === 2;
+      const damage = Math.round(g.damage * multiplier * (best > g.range * 0.7 ? 0.8 : 1));
+
       this.damage(
         victim,
-        this.training && p.index > 0 && victim.index === 0 ? Math.ceil(g.damage * 0.35) : g.damage,
+        this.training && p.index > 0 && victim.index === 0 ? Math.ceil(damage * 0.35) : damage,
         p,
       );
       p.hit = t;
@@ -351,7 +593,7 @@ export class Battle {
       .filter((q) => q !== p && q.body.cover < 0)
       .sort((a, b) => distance(p.body, a.body) - distance(p.body, b.body))[0];
     const goal =
-      distance(p.body, { x: 0, z: 0 }) > zone(this.tick).next
+      distance(p.body, { x: 0, z: 0 }) > zone(this.tick, this.city).next
         ? { x: 0, z: 0 }
         : (target?.body ?? { x: 0, z: 0 });
     const d = distance(p.body, goal),
@@ -370,7 +612,8 @@ export class Battle {
   advance() {
     if (this.flight) return this.descend();
     const t = ++this.tick,
-      area = zone(t);
+      area = zone(t, this.city);
+    this.drive();
     for (const e of this.effects)
       if (e.kind === 'grenade' && e.end === t) {
         const source = this.players[e.owner];
@@ -392,35 +635,47 @@ export class Battle {
       }
       if (this.training && p.index && t > hz * 10) this.bot(p);
       if (t - p.last > 10) {
+        p.burst = 0;
         p.keys = { ...idle };
         p.aim.fire = false;
       }
       const b = p.body,
         k = p.keys;
       if (b.cover >= area.crowd) reveal(p, t);
-      if (p.heat > 35) k.blend = false;
+      if (p.heat > 35 || p.aim.fire || p.aim.zoom) {
+        k.blend = false;
+        b.still = 0;
+      }
       const occupied = new Set(this.alive().map((q) => q.body.cover));
-      step(b, k, t, this.seed, occupied, area.crowd);
+      if (t < p.boost) {
+        b.stamina = 180;
+        b.rest = 0;
+      }
+      if (p.ride < 0) step(b, k, t, this.seed, occupied, area.crowd, this.city);
+      if (p.disguise && (p.disguise <= t || b.speed > 5)) this.unmask(p);
+      if (b.speed > 5 || b.vault) p.reload = 0;
+      if (b.dive >= 120 && t % hz === 0) this.damage(p, 10);
       if (k.seq !== undefined) p.ack = k.seq;
-      if (b.cover < 0 && (p.aim.fire || p.aim.zoom)) b.yaw = p.aim.yaw + Math.PI;
+      if (!b.vault && b.cover < 0 && (p.aim.fire || p.aim.zoom)) b.yaw = p.aim.yaw + Math.PI;
       p.heat = Math.max(0, Math.min(100, p.heat + (k.run && b.speed > 3 ? 1.2 : k.jump ? 18 : -0.75)));
       k.jump = k.blend = k.tag = false;
       if (b.speed > 0.1) p.heal = 0;
       if (p.heal && t >= p.heal) {
-        p.meds--;
-        p.hp = Math.min(100, p.hp + 50);
+        if (p.small) p.bandages--;
+        else p.meds--;
+        p.hp = Math.min(100, p.hp + (p.small ? 15 : this.city ? 60 : 50));
         p.heal = 0;
       }
       if (p.reload && t >= p.reload) {
         const w = p.bag[p.slot],
-          add = Math.min(guns[w.gun].mag - w.mag, p.ammo);
+          add = Math.min(guns[w.gun].mag + (p.fittings.includes('Magazine') ? 5 : 0) - w.mag, p.ammo);
         w.mag += add;
         p.ammo -= add;
         p.reload = 0;
       }
-      if (t % 10 === 0 && b.speed > 2 && b.cover < 0) this.effect('trace', p, 60);
-      if (t % hz === 0 && (Math.hypot(b.x, b.z) > area.r || t >= 165 * hz))
-        this.damage(p, 6 + area.stage * 4);
+      if (t % 10 === 0 && b.speed > 5 && b.cover < 0) this.effect('trace', p, 400);
+      if (t % hz === 0 && (Math.hypot(b.x, b.z) > area.r || t >= (this.city ? 780 : 165) * hz))
+        this.damage(p, this.city ? 2 + area.stage : 6 + area.stage * 4);
       p.history.push({ ...b });
       if (p.history.length > 4) p.history.shift();
     }
@@ -428,9 +683,14 @@ export class Battle {
     for (let i = 0; i < this.players.length; i++) {
       const p = this.players[(i + t) % this.players.length];
       if (!p.hp) continue;
-      if (p.command) this.use(p, p.command);
+      if (p.command && !p.body.vault) this.use(p, p.command);
       p.command = null;
-      if (p.aim.fire) this.fire(p);
+      if (p.aim.fire && !p.trigger) p.burst = p.mode === 2 ? 3 : 1;
+      if ((p.mode === 0 && p.aim.fire) || (p.mode !== 0 && p.burst > 0)) {
+        this.fire(p);
+        if (p.shot === t) p.burst--;
+      }
+      p.trigger = p.aim.fire;
     }
   }
   frame(owner: Fighter): Frame {
@@ -440,20 +700,34 @@ export class Battle {
     const p = owner.hp ? owner : (visible[owner.view % visible.length] ?? owner);
     const smoke = this.effects.filter((e) => e.kind === 'smoke');
     const others = visible.filter(
-      (q) => q !== p && !smoke.some((e) => distance(q.body, e) < 3 && distance(p.body, q.body) > 2),
+      (q) =>
+        q !== p &&
+        distance(q.body, p.body) < (p.aim.zoom ? 105 : 65) &&
+        !smoke.some((e) => {
+          const x = q.body.x - p.body.x,
+            z = q.body.z - p.body.z;
+          const k = Math.max(
+            0,
+            Math.min(1, ((e.x - p.body.x) * x + (e.z - p.body.z) * z) / (x * x + z * z || 1)),
+          );
+          return Math.hypot(e.x - p.body.x - k * x, e.z - p.body.z - k * z) < 6;
+        }),
     );
     const weapon = (q: Fighter) => (q.heat > 35 || q.aim.zoom || q.reload > 0 ? q.bag[q.slot].gun : null);
     const contacts: Point[] = [];
     for (const q of others) {
       if (
-        (p.scan > t && q.heat > 10 && distance(q.body, p.body) < 14) ||
+        (p.scan > t && clear(p.body, q.body) && distance(q.body, p.body) < 25) ||
         this.effects.some(
-          (e) => e.kind === 'sensor' && e.owner === p.index && q.body.speed > 1 && distance(q.body, e) < 5,
+          (e) => e.kind === 'sensor' && e.owner === p.index && q.body.speed > 1 && distance(q.body, e) < 15,
         )
       ) {
         contacts.push({ x: Math.round(q.body.x / 2) * 2, z: Math.round(q.body.z / 2) * 2 });
       }
     }
+    if (t % 900 < 40 && t >= 900)
+      for (const q of visible)
+        if (q.mask && q !== p) contacts.push({ x: Math.round(q.body.x), z: Math.round(q.body.z) });
     const effects = this.effects.filter((e) =>
       e.kind === 'trace'
         ? p.lens > t && distance(p.body, e) < 10
@@ -477,6 +751,15 @@ export class Battle {
               self: p.index,
             }
           : undefined,
+        city: this.city,
+        cars: this.cars,
+        ride: p.ride,
+        feed: this.feed,
+        headshot: p.headshot,
+        mode: ['Auto', 'Single', 'Burst'][p.mode],
+        mask: p.mask,
+        maskReady: Math.max(0, p.maskReady - t),
+        disguise: Math.max(0, p.disguise - t),
         ack: owner.ack,
         training: this.training,
         alive: alive.length,
@@ -488,13 +771,18 @@ export class Battle {
         armor: p.armor,
         ammo: p.ammo,
         meds: p.meds,
+        bandages: p.bandages,
+        drinks: p.drinks,
+        boost: Math.max(0, p.boost - t),
+        fittings: p.fittings,
+        healing: Math.max(0, p.heal - t),
         grenades: p.grenades,
         tokens: p.tokens,
         bag: p.bag,
         slot: p.slot,
         gadget: tools[p.tool],
         charges: p.charges,
-        cooldown: Math.max(0, p.cooldown - t),
+        cooldown: Math.max(0, p.timers[p.tool] - t),
         reloading: Math.max(0, p.reload - t),
         heat: Math.round(p.heat),
         report: p.messageUntil > t ? p.report : '',
@@ -502,7 +790,7 @@ export class Battle {
         shot: p.shot,
         weapon: weapon(p),
         others: others.map((q) => ({ index: q.index, body: q.body, weapon: weapon(q) })),
-        loot: this.loot,
+        loot: this.loot.filter((l) => distance(l, p.body) < 19),
         effects,
         contacts,
       },
@@ -537,7 +825,11 @@ export function battleManager(store: MpStore) {
     }));
     if (training)
       for (let i = 1; i < 6; i++)
-        people.push({ id: 'training-' + i, look: { shirt: i % 2 ? 'blue' : 'coral', pants: 'ink' } });
+        people.push({
+          landing: clients[0].landing,
+          id: 'training-' + i,
+          look: { shirt: i % 2 ? 'blue' : 'coral', pants: 'ink' },
+        });
     const match: Match = { game: new Battle(people, training), clients: new Map(), finishing: false };
     match.game.embark();
     for (const c of clients) {
@@ -556,7 +848,7 @@ export function battleManager(store: MpStore) {
     if (training) return start([c], true);
     queue.set(c.id, c);
     if (queue.size === 2) countdown = 12 * hz;
-    if (queue.size >= 12) {
+    if (queue.size >= 48) {
       start([...queue.values()], false);
       countdown = 0;
     } else queueUpdate();
@@ -636,7 +928,7 @@ export function battleManager(store: MpStore) {
     m.finishing = true;
     const winner = g.alive()[0];
     let saved = false;
-    if (!g.training)
+    if (!g.training && g.players.length >= 12)
       try {
         await store.finishDuel({
           id: randomUUID(),
@@ -654,7 +946,7 @@ export function battleManager(store: MpStore) {
       m.clients.get(p.id)?.emit('result', {
         title: winner === p ? 'Victory' : winner ? 'Defeat' : 'Draw',
         reason:
-          (g.training ? 'Training · no ranked rewards. ' : '') +
+          (g.training ? 'Training · no ranked rewards. ' : g.players.length < 12 ? 'Unranked · ' : '') +
           'Place ' +
           (p.place || 1) +
           ' of ' +
@@ -682,6 +974,7 @@ export function battleManager(store: MpStore) {
         void finish(m);
         continue;
       }
+      if (g.players.length > 12 && (g.tick + g.flight) % 2) continue;
       for (const p of g.players) m.clients.get(p.id)?.volatile.emit('frame', g.frame(p));
     }
   }

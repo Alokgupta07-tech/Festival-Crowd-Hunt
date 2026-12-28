@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Battle } from '../../server/mp/battle';
 import { aim, action, zone, tools, guns } from '../../shared/battle';
-import { free, hz } from '../../shared/royale';
+import { free, hz, openCity } from '../../shared/royale';
 const roster = Array.from({ length: 12 }, (_, i) => ({
   id: 'seat' + i,
   look: { shirt: 'ink' as const, pants: 'sage' as const },
@@ -116,7 +116,7 @@ it('keeps weapons locked throughout deployment, validates landing and allows an 
   for (let i = 1; i < 8 * hz; i++) g.advance();
   expect(g.flight).toBe(0);
   expect(g.tick).toBe(0);
-  expect(g.players.every((q) => q.body.y === 0 && free(q.body.x, q.body.z))).toBe(true);
+  expect(g.players.every((q) => q.body.y === 0 && openCity(q.body.x, q.body.z))).toBe(true);
   g.advance();
   expect(g.tick).toBe(1);
 });

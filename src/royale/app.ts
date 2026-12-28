@@ -1,3 +1,4 @@
+import { districts } from '../../shared/city';
 import { battleHUD } from './battle';
 import './style.css';
 import { io, type Socket } from 'socket.io-client';
@@ -42,9 +43,41 @@ async function start() {
   let playing = false,
     waiting = false,
     socket: Socket | undefined;
+  const zoneList = select('landing');
+  zoneList.replaceChildren(...districts.map((d) => new Option(d.name)));
+  zoneList.selectedIndex = 1;
+  let stance: 'stand' | 'crouch' | 'prone' = 'stand';
+  const setting = (id: string) => el(id) as HTMLInputElement;
+  function apply() {
+    scene.preferences(+setting('fov').value, +setting('sens').value, setting('invert').checked);
+  }
+  for (const id of ['fov', 'sens', 'invert', 'autoLoot', 'autoRun']) {
+    const field = setting(id),
+      stored = localStorage.getItem('royale.' + id);
+    if (stored !== null) {
+      if (field.type === 'checkbox') field.checked = stored === 'true';
+      else field.value = stored;
+    }
+    field.oninput = () => {
+      apply();
+      localStorage.setItem('royale.' + id, field.type === 'checkbox' ? String(field.checked) : field.value);
+    };
+  }
+  apply();
+  el('duck').onclick = () => (stance = stance === 'crouch' ? 'stand' : 'crouch');
+  el('low').onclick = () => (stance = stance === 'prone' ? 'stand' : 'prone');
+  el('side').onclick = () => scene.swap();
   const hud = battleHUD((cmd) => socket?.emit('act', cmd));
+  let offer = 0;
+  function resetOffer() {
+    window.clearTimeout(offer);
+    offer = 0;
+    el('offer').hidden = true;
+  }
   function page(id: string) {
+    resetOffer();
     hud.reset();
+    stance = 'stand';
     playing = id === 'play';
     document.body.className = playing ? 'play' : id === 'studio' ? 'edit' : '';
     document.querySelectorAll('section').forEach((s) => (s.hidden = s.id !== id));
@@ -202,6 +235,11 @@ async function start() {
       client.on('queued', (lobby) => {
         waiting = true;
         if (lobby?.roster) {
+          if (lobby.count >= 12) resetOffer();
+          else if (!offer)
+            offer = window.setTimeout(() => {
+              if (waiting) el('offer').hidden = false;
+            }, 25000);
           el('roster').hidden = false;
           el('roster').textContent = lobby.roster
             .map(
@@ -215,7 +253,8 @@ async function start() {
           lobby
             ? 'Battle Royale · ' +
                 lobby.count +
-                '/12 · ' +
+                '/48 · ' +
+                (lobby.count < 12 ? 'Unranked below 12 · ' : '') +
                 (lobby.seconds ? 'Starts in ' + lobby.seconds + 's' : 'Waiting for another guest…')
             : 'Searching for a second guest…',
         );
@@ -304,6 +343,7 @@ async function start() {
   function join(solo: boolean, mode?: 'battle' | 'training') {
     if (mode) hud.unlock();
     if (waiting) {
+      resetOffer();
       socket?.emit('leave');
       waiting = false;
       pending(false);
@@ -320,6 +360,12 @@ async function start() {
       landing: mode ? select('landing').selectedIndex : undefined,
     });
   }
+  el('offer').onclick = () => {
+    if (waiting) {
+      join(false);
+      join(false, 'training');
+    }
+  };
   el('battle').onclick = () => join(false, 'battle');
   el('training').onclick = () => join(false, 'training');
   queue.onclick = () => join(false);
@@ -347,12 +393,44 @@ async function start() {
   const canvas = document.querySelector('canvas')!;
   let px = 0,
     py = 0;
+  let thumb = -1,
+    originX = 0,
+    originY = 0;
+  function centerPad() {
+    thumb = -1;
+    stickX = stickY = 0;
+    pad.style.removeProperty('left');
+    pad.style.removeProperty('bottom');
+  }
+  canvas.onlostpointercapture = (e) => {
+    if (e.pointerId === thumb) centerPad();
+  };
   canvas.onpointerdown = (e) => {
+    if (
+      hud.active &&
+      e.pointerType === 'touch' &&
+      e.clientX < innerWidth * 0.42 &&
+      e.clientY > innerHeight * 0.4 &&
+      thumb < 0
+    ) {
+      thumb = e.pointerId;
+      originX = e.clientX;
+      originY = e.clientY;
+      pad.style.left = originX - 50 + 'px';
+      pad.style.bottom = innerHeight - originY - 50 + 'px';
+      canvas.setPointerCapture(thumb);
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     px = e.clientX;
     py = e.clientY;
   };
   canvas.onpointermove = (e) => {
+    if (e.pointerId === thumb) {
+      stickX = (e.clientX - originX) / 44;
+      stickY = (e.clientY - originY) / 44;
+      return;
+    }
     if (hud.active && e.pointerType === 'mouse') {
       scene.rotate(e.movementX, e.movementY);
       return;
@@ -364,6 +442,11 @@ async function start() {
     }
   };
   for (const a of ['jump', 'tag', 'blend'] as const) el(a).onclick = () => (actions[a] = true);
+  el('blend').onpointerdown = (e) => {
+    el('blend').setPointerCapture(e.pointerId);
+    keys.add('KeyB');
+  };
+  el('blend').onlostpointercapture = () => keys.delete('KeyB');
   el('run').onpointerdown = (e) => {
     el('run').setPointerCapture(e.pointerId);
     keys.add('ShiftLeft');
@@ -374,14 +457,23 @@ async function start() {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
+    if (hud.active) {
+      if (e.code === 'KeyC') el('duck').click();
+      if (e.code === 'KeyZ') el('low').click();
+      if (e.code === 'KeyK') scene.swap();
+    }
     if (e.code === 'KeyB') actions.blend = true;
     if (e.code === 'Space') actions.jump = true;
     if (e.code === 'KeyF') actions.tag = true;
   };
   window.onkeyup = (e) => keys.delete(e.code);
   window.onblur = clear;
+  let running = 0;
   setInterval(() => {
-    if (!playing) return;
+    if (!playing) {
+      running = 0;
+      return;
+    }
     const axis = (plus: string, minus: string) => Number(keys.has(plus)) - Number(keys.has(minus));
     const turn = axis('ArrowRight', 'ArrowLeft');
     const tilt = axis('ArrowDown', 'ArrowUp');
@@ -394,22 +486,24 @@ async function start() {
     if (hud.active) {
       scene.zoom(hud.zoom);
     }
+    running = hud.active && Math.hypot(x, z) > 0.96 ? running + 1 : 0;
     const controls = {
       seq: ++seq,
       ...idle,
       ...actions,
+      stance,
+      lean: axis('KeyO', 'KeyJ'),
+      blend: actions.blend || (hud.active && keys.has('KeyB')),
       tag: actions.tag || keys.has('KeyF'),
       x: (x * c + z * s) / k,
       z: (z * c - x * s) / k,
-      run: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      run: (running >= 24 && setting('autoRun').checked) || keys.has('ShiftLeft') || keys.has('ShiftRight'),
     };
     if (hud.active) scene.predict(controls);
     socket?.volatile.emit('move', controls, hud.active ? hud.aim(scene.yaw, scene.slope) : null);
     actions.blend = actions.jump = actions.tag = false;
   }, 1000 / hz);
-  status(
-    googleAvailable(cfg) ? '' : 'Google sign-in is unavailable. You can play as a temporary guest.',
-  );
+  status(googleAvailable(cfg) ? '' : 'Google sign-in is unavailable. You can play as a temporary guest.');
   if (new URLSearchParams(location.search).has('error') || location.hash.includes('error=')) {
     history.replaceState({}, '', location.pathname);
     status('Google sign-in was cancelled or failed. Retry to continue.');

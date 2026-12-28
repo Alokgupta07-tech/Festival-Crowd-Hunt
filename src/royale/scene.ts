@@ -1,3 +1,5 @@
+import { cityScene } from './city';
+import { openCity, type Body } from '../../shared/royale';
 import freckles from './freckles.jpg';
 import { captureMap } from './appearance';
 import { complexion, expression, proportions, skinTexture } from './appearance';
@@ -78,6 +80,7 @@ function plaza(scene: T.Scene) {
     stone = 0xd4ae83;
   for (const side of [-1, 1]) {
     for (let k = -3; k <= 3; k++) {
+      if (!k || Math.abs(k) === 3) continue;
       const x = side * 16,
         z = k * 6,
         h = rng.int(8, 14);
@@ -96,6 +99,7 @@ function plaza(scene: T.Scene) {
       }
     }
     for (let i = -6; i <= 6; i++) {
+      if (Math.abs(i) < 4) continue;
       const x = i * 2;
       piece(x, 0.52, side * 19.4, 1.99, 1, 0.6, stone);
       piece(x, 1.1, side * 19.4, 2, 0.2, 0.8, dark);
@@ -199,7 +203,7 @@ export async function createScene() {
   const renderer = new T.WebGLRenderer({ canvas: document.querySelector('canvas')!, antialias: false });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(53, 1, 0.05, 120);
+    camera = new T.PerspectiveCamera(53, 1, 0.05, 220);
   const [rig, env, paving, faceMap] = await Promise.all([
     new GLTFLoader().loadAsync(model),
     new HDRLoader().loadAsync(sky),
@@ -212,7 +216,7 @@ export async function createScene() {
   scene.background = env;
   scene.environmentIntensity = 0.55;
   scene.backgroundIntensity = 0.62;
-  scene.fog = new T.FogExp2(0x9d7774, 0.023);
+  scene.fog = new T.FogExp2(0x9d7774, 0.016);
   const sun = new T.DirectionalLight(0xffcf8e, 2.3);
   sun.position.set(10, 18, -12);
   sun.castShadow = true;
@@ -221,16 +225,17 @@ export async function createScene() {
   sun.shadow.bias = -0.0006;
   scene.add(sun, new T.HemisphereLight(0xffefef, 0x81627c, 1.95));
   paving.wrapS = paving.wrapT = T.RepeatWrapping;
-  paving.repeat.set(14, 18);
+  paving.repeat.set(54, 54);
   paving.colorSpace = T.SRGBColorSpace;
   paving.anisotropy = 4;
   const ground = new T.Mesh(
-    new T.PlaneGeometry(42, 54),
+    new T.PlaneGeometry(160, 160),
     new T.MeshStandardMaterial({ map: paving, roughness: 0.53, color: 0x97888b }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
+  const city = cityScene(scene);
   plaza(scene);
   const shadowMat = new T.MeshBasicMaterial({ map: radial(false), transparent: true, depthWrite: false });
   const suit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
@@ -260,7 +265,7 @@ export async function createScene() {
       if (garment.w < 1.5) {
         float lapel = side - (h - 1.11) * 0.36;
         if (front && lapel < 0.) diffuseColor.rgb=vec3(0.89,0.81,0.69);
-        if (front && abs(lapel) < 0.022) diffuseColor.rgb=vec3(0.022,0.013,0.023);
+        if (front && abs(lapel) < 0.022) diffuseColor.rgb=vec3(0.022,0.013,0.016);
         if ((front && abs(lapel-0.017)<0.003) || (front && h<1.11 && h>0.89
           && length(vec2(side,mod(h,0.047)-0.0235))<0.007)) diffuseColor.rgb=trim;
         if (h<0.83 && sin(h*300.)>0.) diffuseColor.rgb=trim;
@@ -382,6 +387,7 @@ export async function createScene() {
     shade.position.y = 0.013;
     root.add(body, shade);
     scene.add(root);
+    let tilt = 0;
     let armed = false,
       lowering = false;
     const equip = player ? armament(root) : undefined;
@@ -396,7 +402,13 @@ export async function createScene() {
       reset() {
         first = true;
       },
-      show(p: Look & { x: number; z: number; yaw: number }, time: number, y = 0, speed = 0, dt = 1 / 60) {
+      show(
+        p: Look & Partial<Body> & { x: number; z: number; yaw: number },
+        time: number,
+        y = 0,
+        speed = 0,
+        dt = 1 / 60,
+      ) {
         dress(p);
         const prevYaw = root.rotation.y;
         const reset = first;
@@ -405,7 +417,19 @@ export async function createScene() {
           root.position.x += (p.x - root.position.x) * alpha;
           root.position.z += (p.z - root.position.z) * alpha;
           root.rotation.y = first ? p.yaw : turnTowards(root.rotation.y, p.yaw, dt);
-          body.position.y = y + animate(speed, y, dt, time, armed, lowering);
+          const prone = p.stance === 'prone' || p.swim;
+          tilt = T.MathUtils.damp(tilt, prone ? 1 : 0, 8, dt);
+          const age = time - (p.motionAt ?? -100) / hz;
+          const roll = p.motion === 'roll' && age >= 0 && age < 0.5 ? age * 4 * Math.PI : 0;
+          body.rotation.x = tilt * 1.5 + roll;
+          body.position.z = -0.82 * Math.sin(body.rotation.x);
+          body.position.y =
+            (p.floor ?? 0) +
+            y +
+            animate(speed, y, dt, time, armed, lowering, p) * (1 - tilt) +
+            tilt * (p.swim ? (p.dive ? -0.54 : -0.06) : 0.19) +
+            0.64 * (1 - Math.cos(roll));
+          shade.position.y = (p.floor ?? 0) + 0.013;
           shade.scale.setScalar(1 / (1 + y * 0.5));
           first = false;
         } else {
@@ -431,14 +455,20 @@ export async function createScene() {
     hero = actor(true),
     other = actor(true);
   const arena = surroundings(scene);
-  const opponents = Array.from({ length: 12 }, () => actor(true));
+  const opponents: ReturnType<typeof actor>[] = [];
   const ghosts = Array.from({ length: 12 }, () => actor());
-  let zoomed = false;
+  let zoomed = false,
+    side = 1,
+    baseFov = 65,
+    sensitivity = 1,
+    invert = false,
+    armLength = 2.4;
   let pending: Input[] = [];
   // Replay unacknowledged locomotion only. Combat and blending always wait for the server.
   function predict(f: Frame, k: Input) {
     if (!f.battle || f.battle.flight || f.battle.watching || f.self.cover >= 0) return;
-    step(f.self, { ...k, tag: false, blend: false }, f.tick, f.seed);
+    if (f.battle.ride >= 0) return;
+    step(f.self, { ...k, tag: false, blend: false }, f.tick, f.seed, -1, 0, f.battle.city);
   }
 
   const studioLight = new T.PointLight(0xffe6cc, 4.2, 3.6);
@@ -484,45 +514,73 @@ export async function createScene() {
     const tick = f ? f.tick + Math.max(0, Math.min(1, ((now - stamp) * hz) / 1000)) : t * hz;
     arena(f);
     const b = f?.battle;
-    const crowd = b ? zone(tick).crowd : visitors;
-    hero.arm?.(b?.weapon ?? null, b && tick - b.shot < 3 ? 0.22 : 0, f?.self.y ?? 0, -pitch, !!b?.reloading);
+    const crowd = b ? zone(tick, b.city).crowd : visitors;
+    const close = city(f, tick, [12, 28, 48][quality]);
+    const passable = b ? (x: number, z: number, r: number) => openCity(x, z, r, f?.self.floor) : free;
+    const eyeHeight = (p: Body) =>
+      p.swim ? 0.65 : p.stance === 'stand' ? 1.24 : p.stance === 'crouch' ? 0.9 : 0.38;
+    const rise = (p: Body) => p.floor + eyeHeight(p) - 1.24;
+
+    hero.arm?.(
+      b?.weapon ?? null,
+      b && tick - b.shot < 3 ? 0.22 : 0,
+      f ? f.self.y + rise(f.self) : 0,
+      -pitch,
+      !!b?.reloading,
+      b?.fittings,
+    );
     const decoys = b?.effects.filter((e) => e.kind === 'decoy') ?? [];
     ghosts.forEach((g, i) => {
       const d = decoys[i];
       g.root.visible = !!d;
-      if (d) g.show({ ...d, shirt: 'blue', pants: 'ink', yaw: tick * 0.012 }, tick / hz);
+      if (d) g.show({ ...d, shirt: 'blue', pants: 'ink', ...d.look, yaw: 0 }, tick / hz);
     });
-    for (const a of opponents) a.root.visible = false;
+    for (const a of opponents) if (a) a.root.visible = false;
     for (const q of b?.others ?? []) {
-      const a = opponents[q.index],
+      const a = (opponents[q.index] ??= actor(true)),
         p = q.body;
       const old = a.root.position;
       const k = old.distanceToSquared(new T.Vector3(p.x, 0, p.z)) > 2 ? 1 : 1 - Math.exp(-dt * 24);
       a.root.visible = true;
-      a.arm(q.weapon, 0, p.y);
+      a.arm(q.weapon, 0, p.y + rise(p));
       a.show(
         { ...p, x: old.x + (p.x - old.x) * k, z: old.z + (p.z - old.z) * k },
-        p.speed > 0.1 ? tick / hz : 0.08,
+        tick / hz,
         p.y,
         p.speed,
         dt,
       );
     }
-    const fov = zoomed && b ? 31 : 53;
+    const fov =
+      zoomed && b
+        ? b.bag[b.slot].gun === 'Marksman'
+          ? 19
+          : b.fittings.includes('Sight')
+            ? 24
+            : 34
+        : b
+          ? baseFov + (f!.self.speed > 5 ? 6 : 0)
+          : 53;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     people.forEach((a, i) => {
-      const p = visitor(i, tick, f?.seed ?? 42);
+      const id = close ? close[i] : i;
+      if (id === undefined) {
+        a.root.visible = false;
+        return;
+      }
+      const p = visitor(id, tick, f?.seed ?? 42);
       a.root.visible =
-        i < crowd &&
-        (f?.self.cover === i ||
+        id < crowd &&
+        (!!close ||
+          f?.self.cover === id ||
           quality !== 0 ||
           Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14);
       if (a.root.visible) {
-        const prev = visitor(i, tick - 1, f?.seed ?? 42);
-        a.show(p, tick / hz + i * 0.35, 0, Math.hypot(p.x - prev.x, p.z - prev.z) * hz, dt);
+        const prev = visitor(id, tick - 1, f?.seed ?? 42);
+        a.show(p, tick / hz + id * 0.35, 0, Math.hypot(p.x - prev.x, p.z - prev.z) * hz, dt);
       }
     });
     if (!other.root.visible) other.reset();
@@ -533,30 +591,32 @@ export async function createScene() {
         r = f.rival;
       target.lerp(new T.Vector3(p.x, p.y, p.z), 1 - Math.exp(-dt * 22));
       // Keep the original visitor and their exact gait visible during cover.
-      if (hero.root.visible) hero.show(p, t, target.y, p.speed, dt);
+      if (hero.root.visible) hero.show(p, b ? tick / hz : t, target.y, p.speed, dt);
       else hero.reset();
       if (r) other.show(r, t, r.y, r.speed, dt);
       const sx = Math.sin(yaw),
         sz = Math.cos(yaw);
       let arm = 0.22;
       while (
-        arm < (zoomed ? 1.2 : 3.65) &&
-        free(target.x + sx * (arm + 0.1), target.z + sz * (arm + 0.1), 0.12)
+        arm < (zoomed ? 1.2 : b ? 2.6 : 3.65) &&
+        passable(target.x + sx * (arm + 0.1), target.z + sz * (arm + 0.1), 0.12)
       )
         arm += 0.1;
+      armLength = Math.min(arm, armLength + dt * 14);
+      arm = armLength;
       camera.position.set(target.x + sx * arm, target.y + 1.64 + pitch * arm, target.z + sz * arm);
       camera.lookAt(target.x - sx * 2, target.y + 1.42 - pitch * 2, target.z - sz * 2);
       if (b?.flight && p.y > 0) {
         camera.position.set(target.x + sx * 6, target.y + 5.3, target.z + sz * 6);
         camera.lookAt(target.x, target.y + 0.6, target.z);
       } else if (b) {
-        const shoulder = zoomed ? 0.23 : 0.42;
-        if (free(camera.position.x + sz * shoulder, camera.position.z - sx * shoulder, 0.06)) {
+        const shoulder = side * (zoomed ? 0.29 : 0.53) + p.lean * 0.24;
+        if (passable(camera.position.x + sz * shoulder, camera.position.z - sx * shoulder, 0.06)) {
           camera.position.x += sz * shoulder;
           camera.position.z -= sx * shoulder;
         }
-        camera.position.y = target.y + 1.24 + pitch * arm;
-        camera.lookAt(target.x - sx * 8, target.y + 1.24 - pitch * 8, target.z - sz * 8);
+        camera.position.y = target.y + p.floor + eyeHeight(p) + pitch * arm;
+        camera.lookAt(target.x - sx * 8, target.y + p.floor + eyeHeight(p) - pitch * 8, target.z - sz * 8);
       }
     } else {
       const edit = mode === 'studio',
@@ -587,6 +647,14 @@ export async function createScene() {
     gl.flush();
   });
   return {
+    swap() {
+      side = -side;
+    },
+    preferences(fov: number, sens: number, rev: boolean) {
+      baseFov = fov;
+      sensitivity = sens;
+      invert = rev;
+    },
     zoom(value: boolean) {
       zoomed = value;
     },
@@ -635,7 +703,9 @@ export async function createScene() {
       stamp = performance.now();
     },
     rotate(dx: number, dy: number) {
-      yaw -= dx * 0.007;
+      const scale = frame?.battle ? sensitivity * (zoomed ? 0.46 : 1) : 1;
+      yaw -= dx * 0.007 * scale;
+      dy *= scale * (invert ? -1 : 1);
       pitch = T.MathUtils.clamp(pitch + dy * 0.004, frame?.battle ? -0.6 : -0.14, 0.82);
     },
     get slope() {

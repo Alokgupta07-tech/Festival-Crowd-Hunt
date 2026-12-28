@@ -1,41 +1,64 @@
 # Festival Lockdown
 
-Select **Battle Royale** to queue. The second guest starts a 12-second countdown, and a full lobby of 12 launches immediately. Only real connections occupy competitive seats. **Train vs bots** starts a separate, unranked room with five computer opponents. The bots wait ten seconds before moving and deal reduced weapon damage to the trainee. Select Find duel to use the older two-player rules.
+[Play on Render](https://festival-crowd-hunt.onrender.com/) · [Back to the project](../README.md)
 
-Choose North market, Promenade or Gardens before joining. Joining marks you ready. The roster lists the connected guests, their levels and ranks. Jump from your sky ferry with Space or Jump. Use movement to steer the canopy and hold Sprint to descend faster. The server opens combat once everyone lands.
+**Battle Royale** seats up to 48 human players. The second guest starts a 12-second countdown. A full lobby launches immediately. Rooms starting with fewer than 12 people are unranked. After 25 seconds waiting alone, you can switch to **Train vs bots**. This runs a separate practice match with five bots. Practice and unranked games give no match rewards.
+
+## Plan a drop
+
+Pick North Market, Promenade, Jade Gardens, Clock Court, Wheel Fair, Harbour, Craft Yard, Moon Shrine or Silk Quarter. Jump from the ferry, steer with the movement controls and hold Sprint to descend quickly. Everyone lands before combat opens.
+
+The Promenade holds the Masked Mask. The outer eight districts each have six houses with north and south doorways. Look inside for supplies. Use the east stairs or walk into a west ladder for access to the roof. The rooftops hold attachments. Along the outer alleys, run at a low rail to vault or jump toward a taller barrier to mantle it. The Harbour has a narrow swimming area along the south edge.
 
 ## Controls
 
 |Action|Desktop|Touch|
 |---|---|---|
-|Move, run, jump|WASD, Shift, Space|Pad, Sprint, Jump|
-|Look, aim and fire|Move mouse, hold right button to zoom, hold left to fire|Drag, Aim, hold Fire|
-|Blend|B while stationary beside a walker|Blend|
-|Loot and inventory|F, I or Tab|Take, Pack|
+|Move, sprint, jump|WASD, Shift, Space|Pad or drag lower left, Sprint, Jump|
+|Look, aim, fire|Mouse or arrows, right button, left button|Drag, Aim, hold Fire|
+|Crouch or slide from sprint, prone|C, Z|Pack → Crouch or Prone|
+|Swap shoulder, lean|K, hold J or O|Pack → Shoulder|
+|Blend near a walker, dive in water|B|Blend|
+|Take supplies, inventory|F, I|Take, Pack|
+|Expand city map|Tab|Tap map|
 |Switch, reload, drop|Q, R, X|Pack controls|
-|Melee and grenade|V, G|Pack controls|
-|Heal|H, then stay still for two seconds|Pack → Heal|
+|Auto, single or burst fire|L|Pack → Fire mode|
+|Blade, grenade|V, G|Pack controls|
+|Medkit, bandage, energy drink|H, 1, 2|Pack controls|
 |Cycle and use equipment|T, E|Pack controls|
+|Copy an outfit with the Masked Mask|M|Pack → Mask|
+|Ride or exit a vehicle|U|Pack → Ride / exit|
+|Wave|Y|Pack → Wave|
 |Watch another survivor|N after elimination|Next guest|
 
-The server checks horizontal aim, vertical angle and line of sight. The server uses a short movement history and collision checks. It owns ammunition, armor, health, pickups, cooldowns and elimination. Medkits heal 50 points. Shooting breaks cover. Sprinting and jumping raise heat. Walk until heat drops to 35 or less before blending again.
+Adjust sensitivity, vertical inversion, field of view, automatic sprint and supply pickup under **Camera & loot**. These preferences stay in this browser.
 
-The minimap shows a cyan facing arrow, supplies, temporary red signals, the current gold perimeter and the next dashed perimeter. Lockdowns occur at 30, 62, 92, 120 and 147 seconds. Move inward before closure. The crowd evacuates over two minutes. After 165 seconds all remaining players take damage. The last surviving guest wins. A simultaneous final elimination can draw.
+## Survive the lockdown
+
+The cyan arrow marks your position. The gold perimeter shows the current limit and the dashed line shows the next one. Every 90 seconds the radius steps down from 120 metres toward the central Promenade. A warning starts 45 seconds before each closure. Outside, damage starts at 2 HP per second and increases each phase. After 13 minutes everyone takes damage. Simultaneous eliminations can draw.
+
+The city starts with 1,536 walkers. Distant walkers use simpler models and the crowd evacuates over ten and a half minutes. Stand still near an available walker for 1.2 seconds or press Blend. For up to eight seconds, other players see only the walker. Moving, jumping or firing breaks cover. Sprinting and jumping raise heat. Cool down to 35 or less to blend.
+
+A cart seats two and a truck seats four. The first rider drives with the movement controls. Low shots can slow a vehicle. Leave before it explodes.
 
 ## Equipment
 
-- Echo scanner shows coarse positions of nearby exposed, active guests for three seconds.
-- Trace lens reveals recent movement trails for five seconds.
-- Decoy projector creates a false guest ahead of you for six seconds.
-- Noise maker creates a false signal up to ten metres away.
-- Smoke screens guests inside its three-metre radius from distant observers. It does not stop fire.
-- Motion sensor reports nearby movement for twelve seconds.
-- Disguise kit changes jacket colour and clears heat and the blend cooldown.
+Carry two firearms and use the blade separately. The server checks aim, line of sight, ammunition, shot timing and damage. Armour absorbs 30% of incoming weapon damage until depleted. Sprinting cancels reloads. Stay still for a medkit (60 HP in six seconds) or bandage (15 HP in three seconds). An energy drink sustains stamina for 25 seconds. Fittings apply across your weapons. A sight increases zoom, a magazine adds five rounds, a grip reduces recoil and a muzzle hides the shot signal.
 
-Each use spends a charge and starts a six-second shared cooldown. A grenade travels to a clear point up to eight metres ahead and detonates after 1.6 seconds. Its blast can hurt the thrower.
+|Equipment|Effect|Cooldown|
+|---|---|---|
+|Echo scanner|Shows nearby exposed guests within sight for 2.5 seconds, up to three uses|35 s|
+|Trace lens|Shows nearby sprint tracks for 20 seconds|20 s|
+|Decoy projector|Places an outfit copy for 15 seconds or until hit|45 s|
+|Noise maker|Creates a six-second false signal, up to two uses|20 s|
+|Smoke device|Obscures sight across a six-metre radius for 12 seconds. Bullets still travel through smoke.|30 s|
+|Motion sensor|Reports nearby movement for 20 seconds|40 s|
+|Disguise kit|Copies a nearby walker's outfit for up to 20 seconds|60 s|
 
-Disconnected players remain vulnerable for 15 seconds. Reconnect using the same account or guest session. Leaving by choice forfeits your seat. Training grants no ranked progress. A live match records kills and collected tokens as a score, 100 per elimination plus one per token. The existing results transaction updates wins, matches and XP.
+The unique **Masked Mask** can also copy an outfit. Its carrier gives off a map signal every 45 seconds while exposed. Firing, sprinting or taking damage ends a disguise. The mask drops on elimination.
+
+Disconnects leave you vulnerable for 15 seconds. Reconnect using the same account or guest session. Leaving forfeits your seat. For eligible matches, the server records eliminations and tokens with the existing game profile rewards.
 
 ## Development limits
 
-The game uses one plaza and a development rig. Weapon presentation is simplified. Hit detection uses simplified head and body bounds. The controls and sound effects need physical-device testing. Guest records on a free service can disappear after a restart. Production Google accounts require the separate Supabase setup.
+This is a development build of the solo Battle Royale playlist. The characters use procedural skeletal animation. Distant walkers, vehicle seating, hit volumes, ballistics and interior layouts are simplified. The city has open doorways and fixed lockdown circles. Criminal Hunt, squad revives, custom tournaments and seasonal progression are outside this build. Local simulated clients do not establish production capacity or physical phone performance.
