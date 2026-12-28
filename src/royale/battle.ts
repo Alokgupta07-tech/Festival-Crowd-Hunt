@@ -1,5 +1,5 @@
 import { districts, district, houses } from '../../shared/city';
-import { tools, zone, guns, type Action } from '../../shared/battle';
+import { gestures, isGesture, tools, zone, guns, type Action } from '../../shared/battle';
 import { hz, distance, type Frame } from '../../shared/royale';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -37,6 +37,13 @@ const labels: Record<Action, string> = {
   mask: 'Mask',
   ride: 'Ride / exit',
   emote: 'Wave',
+  bow: 'Bow',
+  clap: 'Clap',
+  salute: 'Salute',
+  point: 'Point',
+  dance: 'Dance',
+  cheer: 'Cheer',
+  shrug: 'Shrug',
   firemode: 'Fire mode',
 };
 export function battleHUD(send: (a: Action) => void) {
@@ -101,6 +108,13 @@ export function battleHUD(send: (a: Action) => void) {
     document.body.classList.remove('combat', 'out', 'hurt');
     panel.hidden = true;
   }
+  for (const action of gestures.slice(1)) {
+    const button = document.createElement('button');
+    button.dataset.action = action;
+    button.textContent = labels[action];
+    button.onclick = () => send(action);
+    el('commands').append(button);
+  }
   for (const [code, action] of Object.entries(commands)) {
     const b = document.createElement('button');
     b.textContent = code.slice(-1) + ' · ' + labels[action];
@@ -148,10 +162,18 @@ export function battleHUD(send: (a: Action) => void) {
   function render(f: Frame, yaw: number) {
     const b = f.battle!;
     active = true;
+    el('shoot').textContent = 'Fire';
+    for (const node of document.querySelectorAll<HTMLButtonElement>('#commands button'))
+      node.hidden =
+        b.playlist === 'hunt' &&
+        !isGesture(node.dataset.action ?? '') &&
+        !(b.role === 'Criminal' ? ['pickup', 'reload', 'mask', 'emote'] : ['pickup', 'emote']).includes(
+          node.dataset.action ?? '',
+        );
     tick = f.tick;
     document.body.classList.add('combat');
     document.body.classList.toggle('out', b.watching);
-    const a = zone(tick, b.city),
+    const a = zone(tick, b.city, b.playlist),
       p = f.self,
       w = b.bag[b.slot];
     if (
@@ -321,6 +343,50 @@ export function battleHUD(send: (a: Action) => void) {
           ? 'Steer with movement · Sprint to dive'
           : 'Landed · Waiting for the field';
     }
+    if (b.round) {
+      el('clock').textContent = 'Cup ' + b.round + '/' + b.roundLimit + ' · ' + el('clock').textContent;
+      if (b.flight) el('feed').innerText = b.standings.join('\n');
+    }
+    if (b.playlist !== 'royale') {
+      const hunt = b.playlist === 'hunt',
+        guest = b.role === 'Guest',
+        near = b.goals.some((q) => distance(q, p) < 2.5);
+      el('clock').textContent =
+        (b.training ? 'PRACTICE · ' : '') +
+        b.role +
+        ' · ' +
+        (hunt
+          ? 'Relics ' + b.scores[0] + '/3 · Witnesses ' + b.scores[1] + '/5'
+          : 'Coral ' + b.scores[0] + ' — ' + b.scores[1] + ' Jade') +
+        ' · ' +
+        a.seconds +
+        's';
+      el('hint').textContent = b.respawn
+        ? 'Respawning in ' + Math.ceil(b.respawn / hz) + 's'
+        : b.watching
+          ? 'Spectating'
+          : b.report ||
+            (hunt
+              ? guest
+                ? 'Tag criminals up close or record five witnesses'
+                : 'Steal three relics · M to copy a guest'
+              : 'Most eliminations in six minutes wins');
+      if (b.shield) el('hint').textContent = 'Spawn protection · ' + Math.ceil(b.shield / hz) + 's';
+      if (hunt) {
+        el('take').hidden = !near;
+        el('take').textContent = guest ? 'F · Witness' : 'F · Steal';
+        el('shoot').textContent = guest ? 'Tag' : 'Fire';
+        if (guest) el('gun').textContent = 'Stun baton · 2.5 m';
+        el('tool').textContent = guest
+          ? 'Witness Bell · Watch for gold rings'
+          : b.disguise
+            ? 'Masked · Firing removes the mask'
+            : 'M · Mask';
+        el('inventory').textContent = guest
+          ? 'Use Fire to tag a criminal. Follow the golden markers and press F to record witnesses.'
+          : 'Use M near a walker. Press F at marked shrines to steal relics. A shot rings the Witness Bell for two seconds.';
+      }
+    }
     const wide = map.classList.contains('wide') || !!b.flight,
       k = wide ? 0.88 : 2.55;
     ctx.setTransform(3, 0, 0, 3, 0, 0);
@@ -357,6 +423,12 @@ export function battleHUD(send: (a: Action) => void) {
       ...b.effects.filter((e) => ['noise', 'shot', 'blast', 'grenade'].includes(e.kind)),
     ])
       ctx.fillRect(e.x - 0.7, e.z - 0.7, 1.4, 1.4);
+    for (const goal of b.goals) {
+      ctx.fillStyle = '#ffc761';
+      ctx.beginPath();
+      ctx.arc(goal.x, goal.z, 3 / k, 0, Math.PI * 2);
+      ctx.fill();
+    }
     for (const ally of b.allies) {
       ctx.fillStyle = ally.down ? '#ffad55' : '#8cffb0';
       ctx.beginPath();

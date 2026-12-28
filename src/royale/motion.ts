@@ -21,6 +21,7 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
       bone.quaternion.copy(inverse).multiply(q).multiply(basis).multiply(rest);
     };
   }
+  const pelvis = joint('Pelvis');
   const torso = joint('Chest');
   const head = joint('Head');
   const limbs = ['L', 'R'].map((side, i) => ({
@@ -40,6 +41,9 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
   }
   const point = new T.Vector3();
 
+  let heading: number | undefined,
+    turn = 0,
+    accel = 0;
   let crouch = 0,
     aim = 0,
     bank = 0,
@@ -66,6 +70,26 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
       attack = event('melee', 0.48),
       toss = event('grenade', 0.68),
       wave = event('emote', 2.4);
+    const bow = event('bow', 2.4),
+      clap = event('clap', 2.4),
+      salute = event('salute', 2.4),
+      pointing = event('point', 2.4),
+      dance = event('dance', 2.4),
+      cheer = event('cheer', 2.4),
+      shrug = event('shrug', 2.4);
+    const beat = Math.sin(age * 8) * dance,
+      pulse = (clap * (1 + Math.cos(age * 17))) / 2;
+    const kick = Math.max(0, 1 - Math.abs(time - (state.firedAt ?? -100) / hz) * 6) ** 2;
+    const angle = state.yaw ?? 0,
+      delta = angle - (heading ?? angle);
+    heading = angle;
+    turn = T.MathUtils.damp(
+      turn,
+      T.MathUtils.clamp(Math.atan2(Math.sin(delta), Math.cos(delta)) / Math.max(dt, 0.001), -5, 5),
+      11,
+      dt,
+    );
+    accel = T.MathUtils.damp(accel, T.MathUtils.clamp(speed - pace, -2, 2), 8, dt);
     const slide = (state.slide ?? 0) / 14;
     const yaw = (state.moveYaw ?? 0) - (state.yaw ?? 0);
     const strafe = Math.sin(yaw),
@@ -88,24 +112,37 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
     const gait = stride * (1 - flight);
     const breath = Math.sin(time * 2.1) * (1 - stride);
     const swing = Math.cos(phase) * gait;
+    const shift = Math.sin(phase) * gait * (1 - crouch * 0.6);
+    pelvis(0, 0.09 * swing * walkDir + 0.18 * beat, 0.045 * shift + 0.085 * beat);
     const lean =
+      bow * 0.78 +
+      accel * 0.055 * walkDir -
+      kick * 0.09 +
       0.6 * event('vault', 0.45) +
       0.55 * event('mantle', 0.9) +
       crouch * 0.37 -
       slide * 0.62 +
       pickup * 0.67 +
       attack * 0.25 -
-      hit * 0.15 +
+      hit * 0.15 * Math.cos(state.hitFrom ?? 0) +
       0.025 +
       run * 0.24 +
       impact * 0.22 +
       flight * 0.1;
     torso(
       lean + breath * 0.018,
-      -swing * 0.14 + attack * 0.7 - strafe * gait * 0.23,
-      0.028 * swing + bank * 0.38 + hit * 0.13,
+      -swing * 0.23 + turn * 0.035 + beat * 0.23 + attack * 0.7 - strafe * gait * 0.23,
+      0.028 * swing +
+        bank * 0.38 +
+        hit * 0.24 * Math.sin(state.hitFrom ?? 0) -
+        turn * 0.028 * gait -
+        0.065 * shift,
     );
-    head(-lean * 0.8, swing * 0.12 + breath * 0.05 + strafe * gait * 0.27, -bank * 0.22);
+    head(
+      -lean * 0.8 + bow * 0.54,
+      turn * 0.085 + swing * 0.12 + breath * 0.05 + strafe * gait * 0.27,
+      -bank * 0.22,
+    );
     for (const limb of limbs) {
       const s = limb.sign;
       const climb = state.vault && state.motion === 'ladder' ? 1 : 0;
@@ -114,6 +151,8 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
         ? 0.66 + s * 0.45 * Math.sin(time * 7)
         : pull * 0.86 + Math.max(0, -s * Math.sin(phase)) * gait;
       const bend =
+        dance * 0.32 +
+        beat * 0.23 +
         crouch * 1.55 +
         pickup * 0.65 +
         lift * (0.66 + run * 0.67) +
@@ -123,7 +162,7 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
         -slide * 0.45 - s * walkDir * swing * (0.49 + run * 0.23) - bend * 0.53 - s * flight * 0.36;
       limb.hip(thigh, 0, -s * strafe * swing * 0.39);
       limb.knee(bend);
-      limb.foot(-0.76 * (thigh + bend) + 0.24 * lift);
+      limb.foot(-0.76 * (thigh + bend) + 0.24 * lift + 0.13 * lift * Math.sin(phase) * s);
       const drift = s * (swing * (0.38 + 0.28 * run) + flight * 0.43) - lean;
       const gesture = s > 0 ? wave : 0,
         action = s < 0 ? attack + toss : 0;
@@ -140,16 +179,29 @@ export function playerMotion(mesh: T.SkinnedMesh, crowd = false) {
           gesture * 2.35 -
           action * 1.05 +
           stroke -
-          liftArm * 2.4,
-        -s * aim * 0.22,
-        s * (flight * 0.38 - 0.04 - aim * 0.09) + gesture * Math.sin(time * 11) * 0.36,
+          liftArm * 2.4 -
+          kick * 0.15 -
+          clap * 0.94 -
+          cheer * 2.7 -
+          dance * 1.2 -
+          s * beat * 0.62 -
+          (s > 0 ? salute * 1.32 + pointing * 1.55 : 0),
+        -s * (aim * 0.22 + clap * 0.09 + pulse * 0.29),
+        s * (flight * 0.38 - 0.04 - aim * 0.09) +
+          gesture * Math.sin(time * 11) * 0.36 +
+          s * (shrug * 0.7 + cheer * 0.45 + dance * 0.68 + salute * 0.23),
       );
       limb.elbow(
         -0.1 -
           (1 - aim) * (0.74 * run + 0.23 * flight + 0.12 * stride) -
           aim * (0.84 + 0.44 * reloadBlend) -
           gesture * 0.67 +
-          action * 0.32,
+          action * 0.32 -
+          (s > 0 ? salute * 1.48 : 0) -
+          shrug * 1.32 -
+          clap * 0.65 -
+          dance * 0.7 -
+          kick * 0.17,
       );
     }
     if (crowd) return -0.018 * swing * swing;

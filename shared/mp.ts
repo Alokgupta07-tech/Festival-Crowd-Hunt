@@ -39,6 +39,7 @@ export const MATCH_CONFIG: MatchConfig = {
 /* ------------------------------------------------------------------ profiles */
 
 export interface PlayerProfile {
+  readonly season?: import("./season.ts").Season;
   readonly id: string;
   readonly username: string;
   readonly displayName: string;

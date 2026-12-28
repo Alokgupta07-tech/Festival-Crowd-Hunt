@@ -45,3 +45,12 @@ After building the online server, run `node scripts/check-google.cjs` with Playw
 - With a local online server running, set `PORT` to its port and run `node scripts/check-squads.cjs`. Four separate guest sessions create a room, join in pairs and confirm the launch roster. When the second pair withdraws, both remaining teammates receive an unranked victory.
 - `tests/unit/rooms.test.ts` checks host migration, server-controlled team assignment, incomplete teams, friendly fire, downed state, revives, bleed-out, pellet spread and moving out of the path of a marksman round.
 - A local Chromium run using Mesa reached Wheel Fair, opened the pack and full map, confirmed the crouch state and left training. An earlier SwiftShader run lost its socket to a ping timeout. Neither check establishes performance on actual phones.
+
+## Hunt, Clash and seasons
+
+- `tests/unit/playlist-network.test.ts` starts local servers and joins independent WebSocket clients at public capacity. It checks one shared seed, four Criminal seats among twenty, and eight Jade seats among sixteen.
+- `tests/unit/rooms.test.ts` binds twelve simulated sockets, rejects an early launch, then runs three rounds with controlled eliminations. It checks the top player carries 102 points, one winner is declared and the private results stay unranked.
+- `tests/unit/season.test.ts` covers both non-shooting Hunt victories, Witness Bell visibility, baton range, respawn scoring, tier permissions, withdrawal, gesture interruption, rank thresholds and season rollover on synthetic profiles.
+- `tests/unit/season-persistence.test.ts` submits five matches twice, races eight identical pass claims, reopens local JSON storage and checks both standings and a single wallet credit.
+- `tests/unit/royale-motion.test.ts` checks vertical sole clearance through walk, sprint, jump and stopping. Horizontal drift, terrain IK and motion capture quality are outside that test.
+- The browser check used Chromium with software rendering. Automated connections and scripted eliminations do not establish production load capacity, physical device performance or human play balance. The rollover check uses synthetic data and does not migrate production profiles.

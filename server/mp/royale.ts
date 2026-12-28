@@ -1,3 +1,4 @@
+import { current, seasonId } from '../../shared/season.ts';
 import { battleManager } from './battle.ts';
 import type { Server, Socket } from 'socket.io';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -127,7 +128,10 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
     socket.on('leave', () => leave(s));
     async function profile() {
       const p = await store.ensure(identity);
+      const season = current(p.season, Date.now());
       socket.emit('profile', {
+        season,
+        coins: p.coins,
         username: p.username,
         shirt: p.avatar.shirt,
         pants: p.avatar.pants,
@@ -138,6 +142,39 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
         leaders: await store.top(10),
       });
     }
+    let lastBoard = -Infinity;
+    socket.on('seasonTable', async () => {
+      if (!store.seasonBoard || Date.now() - lastBoard < 2500) return;
+      lastBoard = Date.now();
+      try {
+        const id = seasonId(Date.now());
+        const [rows, hunt] = await Promise.all([store.seasonBoard(id), store.seasonBoard(id, true)]);
+        socket.emit('standings', rows, hunt);
+      } catch {
+        socket.emit('notice', 'Leaderboard unavailable.');
+      }
+    });
+    socket.on('pass', async (v) => {
+      if (
+        !store.claimPass ||
+        s.busy ||
+        battle.has(id) ||
+        s.room ||
+        waiting === s ||
+        !Number.isInteger(v?.id) ||
+        !Number.isInteger(v?.tier)
+      )
+        return;
+      s.busy = true;
+      try {
+        const profile = await store.claimPass(id, v.id, v.tier);
+        socket.emit('passState', { season: current(profile.season, Date.now()), coins: profile.coins });
+      } catch {
+        socket.emit('notice', 'Pass unavailable. Please retry.');
+      } finally {
+        s.busy = false;
+      }
+    });
     if (battle.bind(id, socket)) s.busy = false;
     else
       void profile()
@@ -178,10 +215,11 @@ export function attachRoyale(io: Server, store: MpStore, cfg: AuthConfig) {
         if (data.data.mode) {
           battle.join(
             { ...s, landing: data.data.landing, username: user.username, level: user.level, rank: user.rank },
-            data.data.mode === 'training',
+            data.data.mode === 'training' || data.data.mode.endsWith('Practice'),
             data.data.mode,
             data.data.roomCode,
             data.data.teamSize,
+            data.data.roundLimit,
           );
           return;
         }

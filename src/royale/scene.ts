@@ -539,7 +539,7 @@ export async function createScene() {
     const tick = f ? f.tick + Math.max(0, Math.min(1, ((now - stamp) * hz) / 1000)) : t * hz;
     arena(f);
     const b = f?.battle;
-    const crowd = b ? zone(tick, b.city).crowd : visitors;
+    const crowd = b ? zone(tick, b.city, b.playlist).crowd : visitors;
     const close = city(f, tick, Math.round([12, 28, 48][quality] * scaleFactor ** 2));
     const passable = b ? (x: number, z: number, r: number) => openCity(x, z, r, f?.self.floor) : free;
     const eyeHeight = (p: Body) =>
@@ -713,7 +713,7 @@ export async function createScene() {
       predict(frame, k);
     },
     update(f: Frame) {
-      if (!frame) {
+      if (!frame || frame.battle?.round !== f.battle?.round) {
         pitch = f.battle ? 0 : 0.24;
         yaw = f.battle ? Math.atan2(f.self.x, f.self.z) : f.self.z < 0 ? Math.PI : 0;
         target.set(f.self.x, f.self.y, f.self.z);

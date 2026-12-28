@@ -62,6 +62,13 @@
               <option>Gardens</option>
             </select></label
           >
+          <button id="seasonOpen" class="text">Rank &amp; battle pass</button>
+          <div id="playlists">
+            <button id="hunt">Criminal Hunt · 20</button
+            ><button class="outline" id="huntPractice">Practice · 19 bots</button>
+            <button id="clash">Squad Clash · 8v8</button
+            ><button class="outline" id="clashPractice">Practice · 15 bots</button>
+          </div>
           <details id="private">
             <summary>Private match · friends &amp; squads</summary>
             <label
@@ -71,7 +78,15 @@
                 <option value="4">Squads of four</option>
               </select></label
             >
-            <button id="host">Create room</button>
+            <button id="host">Create room</button
+            ><label
+              >Solo tournament<select id="roundLimit">
+                <option value="1">Single round</option>
+                <option value="3" selected>Three rounds</option>
+                <option value="5">Five rounds</option>
+              </select></label
+            ><button id="cup" class="outline">Host tournament</button>
+            <p>Solo tournament · 12–48 players. Placement points plus two per elimination.</p>
             <label
               >Room code<input
                 type="text"
@@ -112,10 +127,42 @@
         <small>THE LAST GUEST</small>
         <h2 id="result"></h2>
         <p id="reason"></p>
+        <p id="rankDelta" aria-live="polite"></p>
         <button id="again">Return to wardrobe</button>
       </section>
       <p id="status" role="status">Opening festival…</p>
     </main>
+    <dialog id="season">
+      <button id="dismiss" class="outline">Close</button><small>THE LAST GUEST</small>
+      <h2 id="seasonTitle"></h2>
+      <div id="seasonLine"></div>
+      <h3>Battle pass</h3>
+      <div id="passText"></div>
+      <progress max="12000" id="tierProgress"></progress>
+      <p>Public ranked matches earn XP. Collect free rewards or unlock Plus with game coins.</p>
+      <button id="unlock">Unlock Plus · 500 coins</button>
+      <div id="tiers"></div>
+      <details open>
+        <summary>Season standings</summary>
+        <div id="table"></div>
+      </details>
+      <details>
+        <summary>Criminal Hunt standings</summary>
+        <div id="huntTable"></div>
+      </details>
+      <details>
+        <summary>Career this season</summary>
+        <div id="seasonStats"></div>
+      </details>
+      <details>
+        <summary>Missions</summary>
+        <div id="missions"></div>
+      </details>
+      <details>
+        <summary id="badges">Achievements</summary>
+        <div id="awards"></div>
+      </details>
+    </dialog>
     <aside hidden>
       <div id="clock"></div>
       <div id="lesson" hidden>

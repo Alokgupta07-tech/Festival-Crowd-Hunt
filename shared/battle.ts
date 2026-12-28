@@ -35,6 +35,8 @@ export type Item =
   | 'Grenade'
   | 'Festival token'
   | 'Masked Mask';
+export const gestures = ['emote', 'bow', 'clap', 'salute', 'point', 'dance', 'cheer', 'shrug'] as const;
+export const isGesture = (s: string) => gestures.some((g) => g === s);
 export const action = z.enum([
   'pickup',
   'drop',
@@ -51,7 +53,7 @@ export const action = z.enum([
   'mask',
   'firemode',
   'ride',
-  'emote',
+  ...gestures,
 ]);
 export type Action = z.infer<typeof action>;
 export const aim = z
@@ -95,7 +97,19 @@ const cityStages = [120, 91, 72, 55, 36, 18, 9, 4, 1.6].map((r, i) => ({
     'Last stand',
   ][i],
 }));
-export function zone(tick: number, city = false) {
+export type Playlist = 'royale' | 'hunt' | 'clash';
+export function zone(tick: number, city = false, playlist: Playlist = 'royale') {
+  if (playlist !== 'royale')
+    return {
+      stage: 0,
+      title: playlist === 'hunt' ? 'Criminal Hunt' : 'Squad Clash',
+      seconds: Math.max(0, Math.ceil((playlist === 'hunt' ? 480 : 360) - tick / hz)),
+      r: 120,
+      next: 120,
+      warning: false,
+      crowd: population,
+    };
+
   const phases = city ? cityStages : stages;
   const sec = Math.max(0, tick) / hz;
   const i = phases.filter((s) => s.at <= sec).length - 1;
@@ -136,6 +150,15 @@ export type BattleFrame = {
   training: boolean;
   alive: number;
   total: number;
+  playlist: Playlist;
+  role: string;
+  scores: number[];
+  goals: Point[];
+  respawn: number;
+  shield: number;
+  round: number;
+  roundLimit: number;
+  standings: string[];
   watching: boolean;
   place: number;
   kills: number;
@@ -160,7 +183,7 @@ export type BattleFrame = {
   report: string;
   hit: number;
   shot: number;
-  others: { index: number; body: Body; weapon: Gun | null }[];
+  others: { witness: boolean; ally: boolean; index: number; body: Body; weapon: Gun | null }[];
   loot: Loot[];
   effects: Effect[];
   contacts: Point[];

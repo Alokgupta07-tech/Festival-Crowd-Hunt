@@ -66,6 +66,33 @@ The unique **Masked Mask** can also copy an outfit. Its carrier gives off a map 
 
 Disconnects leave you vulnerable for 15 seconds. Reconnect using the same account or guest session. Leaving forfeits your seat. For eligible matches, the server records eliminations and tokens with the existing game profile rewards.
 
-## Development limits
+## Criminal Hunt
 
-This is a development build of public solo and private team Battle Royale. The characters use procedural skeletal animation. Distant walkers, vehicle seating, hit volumes, ballistics and interior layouts are simplified. The city has open doorways and fixed lockdown circles. Criminal Hunt, respawning Squad Clash, tournament administration and seasonal progression are outside this build. Local simulated clients do not establish production capacity or physical phone performance.
+The server secretly assigns four Criminals and sixteen Guests. Both teams have eight minutes. Use the gold markers on your radar and press **F** within 2.5 metres of an objective.
+
+- **Criminals** can steal three shrine relics or eliminate all Guests. Press **M** near a walker to copy their appearance. Firing breaks the disguise and triggers the Witness Bell. Guests with line of sight can see a gold ring for two seconds.
+- **Guests** can record five witnesses, eliminate all Criminals or run out the clock. Use **Tag** at close range with the stun baton. Friendly hits do no damage.
+
+## Squad Clash
+
+Coral and Jade start on opposite sides of the promenade with a carbine and SMG. Earn one point per enemy elimination. Respawn after four seconds with three seconds of protection. Shooting ends protection early. The higher score at six minutes wins. Equal scores draw.
+
+Both public queues require full human teams. Practice starts immediately with 19 bots in Hunt or 15 in Clash. Use **Y** for a wave or open the Pack for seven other gestures. Moving, aiming, firing or taking damage interrupts a gesture.
+
+## Solo tournaments
+
+Open **Private match**, choose one, three or five rounds and select **Host tournament**. Share the code. The host can launch with 12–48 players. In a 12-player field first place earns 12 points, second earns 11 and last earns one. Add two for each elimination. The top five appear during the next flight and on the final report. Ties go to the earlier seat. Leaving removes a contender from the series. Tournament standings last for the room session and give no ranked rewards.
+
+## Seasons and rewards
+
+Open the season button in the wardrobe. Five ranked finishes qualify you for the overall board. Five public Criminal Hunts qualify you for the Hunt board. Hunt wins earn ten points plus up to six points per match from relics, witnesses and eliminations. Both boards show up to twenty names.
+
+A season lasts six weeks. Each new season retains 60% of the previous rating and starts a fresh pass. The eight ranks each have three divisions. Complete three daily, five weekly and eight season goals for bonus XP. The career panel tracks your last three scores and 60 seasonal achievements.
+
+Every 200 season XP unlocks another tier up to 60. Claim 24 free rewards or spend 500 in-game coins to unlock the remaining reward slots for this season. Each slot pays coins once. There is no checkout or real-money charge.
+
+## Deployment and limits
+
+For the shared Supabase setup, apply migrations under `supabase/shared-project` in numeric order. The two leaderboard functions require the same server credential as the game profile API. Keep this credential off the client. Local JSON storage supports both boards. The separate legacy database adapter lacks season support.
+
+This development build uses procedural skeletal animation with foot-height correction, hip rotation, turning, braking, recoil and directional reactions. Distant walkers, vehicle seating, hit volumes, ballistics and interiors are simplified. Tournament recovery after a server restart, commercial billing, replay review, full moderation tools, motion capture, hand IK and ragdolls remain open. Local clients do not establish production capacity, game balance or physical phone performance.

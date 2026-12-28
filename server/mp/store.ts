@@ -1,3 +1,4 @@
+import { progress, claim, type Result, type Board } from '../../shared/season.ts';
 /**
  * Persistence for profiles, wallets, inventories and match history.
  *
@@ -27,7 +28,12 @@ export interface MatchRecord {
   readonly seed: string;
   readonly at: number;
   readonly winnerId: string | null;
-  readonly players: readonly { readonly id: string; readonly score: number; readonly findMs: readonly number[] }[];
+  readonly players: readonly {
+    readonly id: string;
+    readonly score: number;
+    readonly season?: Result;
+    readonly findMs: readonly number[];
+  }[];
 }
 
 export interface RewardDelta {
@@ -40,21 +46,53 @@ export interface RewardDelta {
 
 export type PurchaseResult =
   | { readonly ok: true; readonly profile: PlayerProfile }
-  | { readonly ok: false; readonly reason: 'unknown-item' | 'owned' | 'poor'; readonly profile: PlayerProfile };
+  | {
+      readonly ok: false;
+      readonly reason: 'unknown-item' | 'owned' | 'poor';
+      readonly profile: PlayerProfile;
+    };
 
+export function settled(profile: PlayerProfile, match: MatchRecord) {
+  const result = match.players.find((q) => q.id === profile.id)?.season;
+  const win = result ? result.win && !result.left : profile.id === match.winnerId;
+  const season = result ? progress(profile.season, result, match.at) : profile.season;
+  const bonus = season ? season.xp - (profile.season?.id === season.id ? profile.season.xp : 0) : 0;
+  const next = applyReward(profile, {
+    win,
+    loss: result ? !win && !result.draw : !win && match.winnerId !== null,
+    played: true,
+    coins: 0,
+    xp: result ? bonus : win ? 50 : 15,
+  });
+  return season ? { ...next, season } : next;
+}
 export interface MpStore {
+  seasonBoard?(id: number, hunt?: boolean): Promise<Board[]>;
+  claimPass?(id: string, season: number, n: number): Promise<PlayerProfile>;
   /** Get the profile, creating it on first sight of this identity. */
   ensure(identity: Identity): Promise<PlayerProfile>;
   get(id: string): Promise<PlayerProfile | null>;
   setUsername(id: string, username: string): Promise<PlayerProfile | { readonly error: 'taken' | 'invalid' }>;
   setAvatar(id: string, avatar: AvatarConfig): Promise<PlayerProfile>;
-  setEquipped(id: string, patch: { readonly emote?: string; readonly nameplate?: string }): Promise<PlayerProfile>;
+  setEquipped(
+    id: string,
+    patch: { readonly emote?: string; readonly nameplate?: string },
+  ): Promise<PlayerProfile>;
   purchase(id: string, itemId: string): Promise<PurchaseResult>;
   reward(id: string, delta: RewardDelta): Promise<PlayerProfile>;
   claimGoal(id: string, goalId: string, coins: number): Promise<PlayerProfile>;
   /** best players by wins, for the leaderboard panel */
-  top(limit: number): Promise<readonly { readonly username: string; readonly level: number; readonly wins: number; readonly matches: number }[]>;
-  finishDuel(record: MatchRecord): Promise<void>;
+  top(
+    limit: number,
+  ): Promise<
+    readonly {
+      readonly username: string;
+      readonly level: number;
+      readonly wins: number;
+      readonly matches: number;
+    }[]
+  >;
+  finishDuel(record: MatchRecord): Promise<void | PlayerProfile[]>;
   recordMatch(record: MatchRecord): Promise<void>;
   matchesPlayed(id: string): Promise<number>;
   close(): Promise<void>;
@@ -170,7 +208,10 @@ export class JsonStore implements MpStore {
       const suffix = Math.floor(Math.random() * 9000 + 1000);
       let username = `${identity.isGuest ? 'Guest' : 'Player'}${suffix}`;
       let guard = 0;
-      while (Object.values(data.profiles).some((p) => p.username.toLowerCase() === username.toLowerCase()) && guard++ < 50) {
+      while (
+        Object.values(data.profiles).some((p) => p.username.toLowerCase() === username.toLowerCase()) &&
+        guard++ < 50
+      ) {
         username = `${identity.isGuest ? 'Guest' : 'Player'}${Math.floor(Math.random() * 9000 + 1000)}`;
       }
       const profile = freshProfile(identity, username);
@@ -190,11 +231,16 @@ export class JsonStore implements MpStore {
     return this.data.profiles[id] ?? null;
   }
 
-  async setUsername(id: string, username: string): Promise<PlayerProfile | { readonly error: 'taken' | 'invalid' }> {
+  async setUsername(
+    id: string,
+    username: string,
+  ): Promise<PlayerProfile | { readonly error: 'taken' | 'invalid' }> {
     return this.mutate<PlayerProfile | { readonly error: 'taken' | 'invalid' }>((data) => {
       const current = data.profiles[id];
       if (!current) return { next: data, result: { error: 'invalid' as const } };
-      const taken = Object.values(data.profiles).some((p) => p.id !== id && p.username.toLowerCase() === username.toLowerCase());
+      const taken = Object.values(data.profiles).some(
+        (p) => p.id !== id && p.username.toLowerCase() === username.toLowerCase(),
+      );
       if (taken) return { next: data, result: { error: 'taken' as const } };
       const next = { ...current, username };
       return { next: { ...data, profiles: { ...data.profiles, [id]: next } }, result: next };
@@ -210,7 +256,10 @@ export class JsonStore implements MpStore {
     });
   }
 
-  async setEquipped(id: string, patch: { readonly emote?: string; readonly nameplate?: string }): Promise<PlayerProfile> {
+  async setEquipped(
+    id: string,
+    patch: { readonly emote?: string; readonly nameplate?: string },
+  ): Promise<PlayerProfile> {
     return this.mutate((data) => {
       const current = data.profiles[id];
       if (!current) throw new Error('unknown profile');
@@ -247,12 +296,25 @@ export class JsonStore implements MpStore {
       const current = data.profiles[id];
       if (!current) throw new Error('unknown profile');
       if (current.claimedGoals.includes(goalId)) return { next: data, result: current };
-      const next: PlayerProfile = { ...current, coins: current.coins + coins, claimedGoals: [...current.claimedGoals, goalId] };
+      const next: PlayerProfile = {
+        ...current,
+        coins: current.coins + coins,
+        claimedGoals: [...current.claimedGoals, goalId],
+      };
       return { next: { ...data, profiles: { ...data.profiles, [id]: next } }, result: next };
     });
   }
 
-  async top(limit: number): Promise<readonly { readonly username: string; readonly level: number; readonly wins: number; readonly matches: number }[]> {
+  async top(
+    limit: number,
+  ): Promise<
+    readonly {
+      readonly username: string;
+      readonly level: number;
+      readonly wins: number;
+      readonly matches: number;
+    }[]
+  > {
     await this.load();
     return Object.values(this.data.profiles)
       .filter((p) => p.matches > 0)
@@ -261,17 +323,49 @@ export class JsonStore implements MpStore {
       .map((p) => ({ username: p.username, level: p.level, wins: p.wins, matches: p.matches }));
   }
 
-  async finishDuel(record: MatchRecord): Promise<void> {
-    await this.mutate((data) => {
+  async seasonBoard(id: number, hunt = false) {
+    if (hunt) {
+      await this.load();
+      return Object.values(this.data.profiles)
+        .filter((p) => p.season?.id === id && p.season.total.hunt >= 5)
+        .map((p) => ({
+          username: p.username,
+          rating: p.season!.huntPoints,
+          games: p.season!.total.hunt,
+          wins: p.season!.huntWins,
+        }))
+        .sort((a, b) => b.rating - a.rating || b.wins - a.wins)
+        .slice(0, 20);
+    }
+    await this.load();
+    return Object.values(this.data.profiles)
+      .filter((p) => p.season?.id === id && p.season.total.games >= 5)
+      .map((p) => ({
+        username: p.username,
+        rating: p.season!.rating,
+        games: p.season!.total.games,
+        wins: p.season!.total.wins,
+      }))
+      .sort((a, b) => b.rating - a.rating || b.wins - a.wins)
+      .slice(0, 20);
+  }
+  claimPass(id: string, season: number, n: number) {
+    return this.mutate((data) => {
+      const next = claim(data.profiles[id]!, season, n, Date.now());
+      return { next: { ...data, profiles: { ...data.profiles, [id]: next } }, result: next };
+    });
+  }
+  async finishDuel(record: MatchRecord): Promise<void | PlayerProfile[]> {
+    return this.mutate<void | PlayerProfile[]>((data) => {
       if (data.matches.some((m) => m.id === record.id)) return { next: data, result: undefined };
       const profiles = { ...data.profiles };
       for (const { id } of record.players) {
-        const win = id === record.winnerId;
-        profiles[id] = applyReward(profiles[id]!, {
-          win, loss: !win && record.winnerId !== null, played: true, coins: 0, xp: win ? 50 : 15,
-        });
+        profiles[id] = settled(profiles[id]!, record);
       }
-      return { next: { ...data, profiles, matches: [...data.matches.slice(-499), record] }, result: undefined };
+      return {
+        next: { ...data, profiles, matches: [...data.matches.slice(-499), record] },
+        result: record.players.map(({ id }) => profiles[id]!),
+      };
     });
   }
 

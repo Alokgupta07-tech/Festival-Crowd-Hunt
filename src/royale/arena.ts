@@ -107,14 +107,51 @@ export function surroundings(scene: T.Scene) {
     group.add(rig);
     return { rig, basket, dome };
   });
+  const beacons = Array.from({ length: 5 }, () => {
+    const node = new T.Group();
+    const shell = new T.Mesh(new T.OctahedronGeometry(0.41), new T.MeshBasicMaterial({ color: 0xffce56 }));
+    const ring = new T.Mesh(
+      new T.TorusGeometry(1, 0.055, 6, 32),
+      new T.MeshBasicMaterial({ color: 0xffdb8b }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.06;
+    node.add(shell, ring);
+    group.add(node);
+    return { node, shell };
+  });
+  const marks = Array.from({ length: 20 }, () => {
+    const mesh = new T.Mesh(new T.TorusGeometry(0.55, 0.042, 6, 20), new T.MeshBasicMaterial());
+    mesh.rotation.x = Math.PI / 2;
+    group.add(mesh);
+    return mesh;
+  });
   return (f: Frame | null) => {
     group.visible = !!f?.battle;
     if (!f?.battle) return;
-    const area = zone(f.tick, f.battle.city);
+    const area = zone(f.tick, f.battle.city, f.battle.playlist);
     shutters.visible = area.stage >= 2;
     barrier.scale.set(area.r, 1, area.r);
     edge.scale.set(area.r, area.r, 1);
     const b = f.battle;
+    beacons.forEach(({ node, shell }, i) => {
+      const g = b.goals[i];
+      node.visible = !!g;
+      if (g) {
+        node.position.set(g.x, 0, g.z);
+        shell.position.y = 1.9 + Math.sin(f.tick * 0.08) * 0.12;
+        shell.rotation.y = f.tick * 0.05;
+      }
+    });
+    const marked = b.others.filter((q) => q.ally || q.witness);
+    marks.forEach((m, i) => {
+      const q = marked[i];
+      m.visible = !!q;
+      if (q) {
+        m.material.color.setHex(q.witness ? 0xffce58 : 0x51ffb4);
+        m.position.set(q.body.x, q.body.floor + 0.08, q.body.z);
+      }
+    });
     for (const c of craft) c.rig.visible = false;
     if (b.flight) {
       const flight = b.flight;

@@ -18,11 +18,14 @@ export const wardrobe = z
     pants: z.enum(colors),
     practice: z.boolean(),
     landing: z.number().int().min(0).max(8).optional(),
-    mode: z.enum(['battle', 'training', 'host', 'invite']).optional(),
+    mode: z
+      .enum(['battle', 'training', 'host', 'invite', 'hunt', 'clash', 'huntPractice', 'clashPractice', 'cup'])
+      .optional(),
     roomCode: z
       .string()
       .regex(/^[A-Z0-9]{6}$/)
       .optional(),
+    roundLimit: z.union([z.literal(1), z.literal(3), z.literal(5)]).optional(),
     teamSize: z.union([z.literal(1), z.literal(2), z.literal(4)]).optional(),
     features: royaleFeatures.optional(),
   })
@@ -119,6 +122,8 @@ export function spawn(side: number, look: Look) {
     motion: '',
     motionAt: -100,
     hitAt: -100,
+    hitFrom: 0,
+    firedAt: -100,
     moveYaw: 0,
     rest: 0,
     still: 0,

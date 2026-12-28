@@ -7,6 +7,7 @@ import { createRng } from '../../src/core/rng.ts';
 import { distance, hz, idle, spawn, step, type Body, type Input, type Frame } from '../../shared/royale.ts';
 import {
   guns,
+  isGesture,
   fittings,
   type Fitting,
   tools,
@@ -19,6 +20,7 @@ import {
   type Loot,
   type Item,
   type Inventory,
+  type Playlist,
   type Participant,
   type Action,
   type Tool,
@@ -32,6 +34,12 @@ export function fighter(person: Participant, index: number, total: number) {
   return {
     id: person.id,
     team: index,
+    tasks: 0,
+    deaths: 0,
+    dealt: 0,
+    respawn: 0,
+    shield: 0,
+    left: false,
     name: 'Guest ' + (index + 1),
     bleed: 0,
     rescue: 0,
@@ -143,7 +151,92 @@ export class Battle {
       p.name = names[i];
     });
   }
+  playlist: Playlist = 'royale';
+  round = 0;
+  roundLimit = 0;
+  standings: string[] = [];
+  scores = [0, 0];
+  shrines = [
+    { x: 0, z: -15 },
+    { x: 0, z: 15 },
+    { x: 23, z: 0 },
+  ];
+  bells = [
+    { x: 0, z: -9 },
+    { x: 0, z: 9 },
+    { x: -21, z: 0 },
+    { x: 21, z: 0 },
+    { x: 0, z: 0 },
+  ];
+  objectives(p: Fighter) {
+    return this.playlist === 'hunt' ? (p.team ? this.bells : this.shrines) : [];
+  }
+  configurePlaylist(mode: Playlist) {
+    this.playlist = mode;
+    if (mode === 'royale') return;
+    const hunt = mode === 'hunt';
+    if (this.players.length !== (hunt ? 20 : 16)) throw Error('Incomplete playlist');
+    const seats = this.players.slice();
+    for (let i = seats.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [seats[i], seats[j]] = [seats[j], seats[i]];
+    }
+    for (const [i, p] of seats.entries()) {
+      p.team = Number(i >= (hunt ? 4 : 8));
+      p.region = 1;
+      if (!hunt) {
+        p.bag = [
+          { gun: 'Carbine', mag: 30 },
+          { gun: 'SMG', mag: 25 },
+        ];
+        p.ammo = 180;
+      } else {
+        p.mask = !p.team;
+        p.charges.fill(0);
+      }
+    }
+  }
+  spawnClash(p: Fighter) {
+    const pos = this.players.filter((q) => q.team === p.team).indexOf(p);
+    const look = p.original;
+    const b = spawn(0, look);
+    Object.assign(b, {
+      x: ((pos % 4) - 1.5) * 2.6,
+      z: (p.team ? 1 : -1) * (13 + Math.floor(pos / 4) * 3),
+      score: p.body.score,
+    });
+    p.body = b;
+    p.hp = 100;
+    p.shield = this.tick + 3 * hz;
+    p.respawn = 0;
+    p.heat = 0;
+    p.reload = p.heal = p.burst = 0;
+    p.bag = [
+      { gun: 'Carbine', mag: 30 },
+      { gun: 'SMG', mag: 25 },
+    ];
+    p.slot = 0;
+    p.ammo = 180;
+    p.history = [];
+    p.aim.fire = false;
+  }
+  winnerTeam(): number | null {
+    if (this.playlist === 'royale') return this.alive()[0]?.team ?? null;
+    const exists = (n: number) => this.players.some((p) => p.team === n && !p.left && (p.hp || p.respawn));
+    if (!exists(0) || !exists(1)) return exists(0) ? 0 : exists(1) ? 1 : null;
+    if (this.playlist === 'hunt') return this.scores[0] >= 3 ? 0 : 1;
+    return this.scores[0] === this.scores[1] ? null : Number(this.scores[1] > this.scores[0]);
+  }
   done() {
+    if (this.playlist !== 'royale') {
+      const hunt = this.playlist === 'hunt';
+      return (
+        this.tick >= (hunt ? 480 : 360) * hz ||
+        [0, 1].some((team) => !this.players.some((p) => p.team === team && !p.left && (p.hp || p.respawn))) ||
+        (hunt && (this.scores[0] === 3 || this.scores[1] === 5))
+      );
+    }
+
     const live = this.alive();
     return (
       live.length <= 1 ||
@@ -252,20 +345,29 @@ export class Battle {
     }
   }
   mimic(p: Fighter) {
-    const n = nearestGuest(p.body, this.tick, this.seed, -1, zone(this.tick, this.city).crowd);
+    const n = nearestGuest(p.body, this.tick, this.seed, -1, zone(this.tick, this.city, this.playlist).crowd);
     if (n.id < 0 || n.metres > 8) {
       notice(p, this.tick, 'Move within 8 m of a guest');
       return false;
     }
     const { shirt, pants, features } = visitor(n.id, this.tick, this.seed);
     Object.assign(p.body, { shirt, pants, features });
-    p.disguise = this.tick + 20 * hz;
+    p.disguise = this.playlist === 'hunt' ? 481 * hz : this.tick + 20 * hz;
     p.heat = 0;
     return true;
   }
   // The combat clock is frozen until everyone has touched down.
   embark() {
     this.city = true;
+    if (this.playlist !== 'royale') {
+      this.cars = [];
+      this.loot = [];
+      for (const p of this.players) {
+        if (this.playlist === 'clash') this.spawnClash(p);
+        else Object.assign(p.body, { x: ((p.index % 5) - 2) * 2, z: (Math.floor(p.index / 5) - 1.5) * 3 });
+      }
+      return;
+    }
     this.flight = 8 * hz;
     this.loot.push({ x: 0, z: 0, item: 'Masked Mask', rarity: 4, count: 1 });
     for (const d of outskirts) {
@@ -387,6 +489,7 @@ export class Battle {
     });
   }
   damage(p: Fighter, n: number, killer?: Fighter, final = false) {
+    if (!final && p.shield > this.tick) return;
     if (killer && killer !== p && killer.team === p.team) return;
     p.rescue = 0;
     p.body.kneel = false;
@@ -394,8 +497,11 @@ export class Battle {
     if (!p.hp) return;
     this.unmask(p);
     p.body.hitAt = this.tick;
+    if (isGesture(p.body.motion)) p.body.motion = '';
+    p.body.hitFrom = killer ? Math.atan2(killer.body.x - p.body.x, killer.body.z - p.body.z) - p.body.yaw : 0;
     const absorbed = killer && !p.bleed ? Math.min(p.armor, Math.ceil(n * 0.3)) : 0;
     p.armor -= absorbed;
+    if (killer && killer !== p) killer.dealt += Math.min(p.hp, n - absorbed);
     p.hp = Math.max(0, p.hp - n + absorbed);
     p.heal = 0;
     if (p.hp) return;
@@ -418,7 +524,7 @@ export class Battle {
     }
     this.feed.unshift((killer ? 'Guest ' + (killer.index + 1) : 'Lockdown') + ' → Guest ' + (p.index + 1));
     this.feed.length = Math.min(3, this.feed.length);
-    if (p.mask) {
+    if (p.mask && this.playlist === 'royale') {
       this.loot.push({
         item: 'Masked Mask',
         floor: p.body.floor,
@@ -429,11 +535,15 @@ export class Battle {
       });
       p.mask = false;
     }
+    p.deaths++;
     p.place = this.alive().length + 1;
     if (killer && killer !== p) {
       killer.kills++;
+      if (this.playlist === 'clash') this.scores[killer.team]++;
       notice(killer, this.tick, 'Elimination · ' + killer.kills);
     }
+    if (this.playlist === 'clash' && !final) p.respawn = this.tick + 4 * hz;
+    if (this.playlist !== 'royale') return;
     const { x, z } = p.body;
     for (const w of p.bag)
       this.loot.push({ x, z, floor: p.body.floor, item: w.gun, count: w.mag, rarity: 2 });
@@ -516,6 +626,44 @@ export class Battle {
     const t = this.tick,
       w = p.bag[p.slot],
       g = guns[w.gun];
+    if (isGesture(cmd)) {
+      if (
+        !p.aim.zoom &&
+        !p.aim.fire &&
+        !p.reload &&
+        !p.bleed &&
+        !p.heal &&
+        !p.body.y &&
+        !p.keys.x &&
+        !p.keys.z &&
+        t >= p.ready
+      ) {
+        reveal(p, t);
+        this.unmask(p);
+        p.body.motion = cmd;
+        p.body.motionAt = t;
+      }
+      return;
+    }
+    if (this.playlist === 'hunt') {
+      if (cmd === 'pickup') {
+        const list = this.objectives(p),
+          i = list.findIndex((q) => distance(q, p.body) <= 2.5 && clear(p.body, q));
+        if (i < 0 || p.body.floor || p.body.y) return notice(p, t, 'Stand by a marked lantern');
+        list.splice(i, 1);
+        p.tasks++;
+        this.scores[p.team]++;
+        reveal(p, t);
+        p.body.motion = 'pickup';
+        p.body.motionAt = t;
+        return notice(p, t, p.team ? 'Witness recorded' : 'Relic stolen');
+      }
+      if (cmd === 'mask' && !p.team) {
+        this.mimic(p);
+        return;
+      }
+      if (!['emote', 'melee', 'reload'].includes(cmd)) return;
+    }
     if (cmd === 'ride') {
       if (p.ride >= 0) return this.exit(p);
       const i = this.cars.findIndex(
@@ -539,7 +687,7 @@ export class Battle {
       if (this.mimic(p)) p.maskReady = t + 60 * hz;
       return;
     }
-    if (cmd === 'emote' || cmd === 'grenade' || cmd === 'pickup' || cmd === 'switch' || cmd === 'melee') {
+    if (cmd === 'grenade' || cmd === 'pickup' || cmd === 'switch' || cmd === 'melee') {
       p.body.motion = cmd;
       p.body.motionAt = t;
     }
@@ -586,6 +734,8 @@ export class Battle {
   }
   private rounds: { source: Fighter; origin: Body; dir: Point; slope: number; distance: number }[] = [];
   fire(p: Fighter, blade = false) {
+    if (this.playlist === 'hunt' && p.team === 1) blade = true;
+
     const t = this.tick,
       w = p.bag[p.slot],
       g = guns[blade ? 'Blade' : w.gun];
@@ -607,6 +757,7 @@ export class Battle {
     }
     reveal(p, t);
     this.unmask(p);
+    p.shield = 0;
     p.ready = t + g.interval;
     p.heat = 100;
     const kick =
@@ -622,6 +773,13 @@ export class Battle {
       if (!p.fittings.includes('Muzzle')) this.effect('shot', p, 5);
     }
     p.shot = t;
+    if (blade) {
+      p.body.motion = 'melee';
+      p.body.motionAt = t;
+    } else {
+      p.body.firedAt = t;
+      if (isGesture(p.body.motion)) p.body.motion = '';
+    }
     if (!blade && w.gun === 'Marksman') {
       this.rounds.push({ source: p, origin: { ...p.body }, dir, slope: p.aim.slope, distance: 0 });
       return;
@@ -718,7 +876,10 @@ export class Battle {
     }
     if (victim) {
       p.headshot = multiplier === 2;
-      const damage = Math.round(power * multiplier * (best > g.range * 0.7 ? 0.8 : 1));
+      const damage =
+        this.playlist === 'hunt' && p.team === 1
+          ? 100
+          : Math.round(power * multiplier * (best > g.range * 0.7 ? 0.8 : 1));
 
       this.damage(
         victim,
@@ -732,21 +893,40 @@ export class Battle {
   }
   bot(p: Fighter) {
     const target = this.alive()
-      .filter((q) => q !== p && q.body.cover < 0)
+      .filter((q) => q.team !== p.team && q.body.cover < 0 && q.shield <= this.tick)
+      .filter(
+        (q) =>
+          this.playlist !== 'hunt' ||
+          !p.team ||
+          (clear(p.body, q.body) &&
+            (this.tick - q.shot < 2 * hz ||
+              (q.tasks > 0 && q.body.motion === 'pickup' && this.tick - q.body.motionAt < 2 * hz))),
+      )
       .sort((a, b) => distance(p.body, a.body) - distance(p.body, b.body))[0];
-    const goal =
-      distance(p.body, { x: 0, z: 0 }) > zone(this.tick, this.city).next
+    const goals = this.objectives(p),
+      marker = goals[p.index % goals.length];
+    const pursue = marker && (!target || distance(target.body, p.body) > 2.5);
+    const goal = pursue
+      ? marker
+      : distance(p.body, { x: 0, z: 0 }) > zone(this.tick, this.city, this.playlist).next
         ? { x: 0, z: 0 }
         : (target?.body ?? { x: 0, z: 0 });
     const d = distance(p.body, goal),
       x = goal.x - p.body.x,
       z = goal.z - p.body.z;
-    p.keys = { ...idle, x: d > 5 ? x / d : 0, z: d > 5 ? z / d : 0 };
+    const move = d > (pursue || this.playlist === 'hunt' ? 1.6 : 5);
+    p.keys = { ...idle, x: move ? x / d : 0, z: move ? z / d : 0 };
+    if (
+      pursue &&
+      d < 2.4 &&
+      this.tick >= hz * (24 + this.scores[p.team] * (p.team ? 14 : 24) + (p.index % 6))
+    )
+      p.command = 'pickup';
     p.last = this.tick;
     p.aim = {
       slope: 0,
       yaw: Math.atan2(-x, -z) + 0.08 * Math.sin(this.tick * 0.21 + p.index),
-      fire: !!target && d < 16 && (this.tick + p.index * 4) % 25 === 0,
+      fire: !pursue && !!target && d < 16 && (this.tick + p.index * 4) % 25 === 0,
       zoom: false,
       tick: this.tick,
     };
@@ -754,7 +934,7 @@ export class Battle {
   advance() {
     if (this.flight) return this.descend();
     const t = ++this.tick,
-      area = zone(t, this.city);
+      area = zone(t, this.city, this.playlist);
     this.drive();
     this.rounds = this.rounds.filter((r) => {
       const g = guns.Marksman;
@@ -773,6 +953,11 @@ export class Battle {
       }
     this.effects = this.effects.filter((e) => e.end > t);
     for (const p of this.players) {
+      if (p.absent && t >= p.absent) {
+        if (p.hp || p.respawn || this.round || this.training) p.left = true;
+        p.respawn = 0;
+      }
+      if (p.respawn && t >= p.respawn && !p.left) this.spawnClash(p);
       if (!p.hp) {
         if (p.command === 'next') p.view++;
         p.command = null;
@@ -800,6 +985,11 @@ export class Battle {
       if (this.squad) this.rescue(p);
       const b = p.body,
         k = p.keys;
+      if (
+        isGesture(b.motion) &&
+        (k.x || k.z || k.jump || p.aim.zoom || p.aim.fire || p.reload || t - b.motionAt > 2.4 * hz)
+      )
+        b.motion = '';
       if (b.cover >= area.crowd) reveal(p, t);
       if (p.heat > 35 || p.aim.fire || p.aim.zoom) {
         k.blend = false;
@@ -811,7 +1001,7 @@ export class Battle {
         b.rest = 0;
       }
       if (p.ride < 0) step(b, k, t, this.seed, occupied, area.crowd, this.city);
-      if (p.disguise && (p.disguise <= t || b.speed > 5)) this.unmask(p);
+      if (p.disguise && (p.disguise <= t || (this.playlist !== 'hunt' && b.speed > 5))) this.unmask(p);
       if (b.speed > 5 || b.vault) p.reload = 0;
       if (b.dive >= 120 && t % hz === 0) this.damage(p, 10);
       if (k.seq !== undefined) p.ack = k.seq;
@@ -833,7 +1023,11 @@ export class Battle {
         p.reload = 0;
       }
       if (t % 10 === 0 && b.speed > 5 && b.cover < 0) this.effect('trace', p, 400);
-      if (t % hz === 0 && (Math.hypot(b.x, b.z) > area.r || t >= (this.city ? 780 : 165) * hz))
+      if (
+        this.playlist === 'royale' &&
+        t % hz === 0 &&
+        (Math.hypot(b.x, b.z) > area.r || t >= (this.city ? 780 : 165) * hz)
+      )
         this.damage(p, this.city ? 2 + area.stage : 6 + area.stage * 4);
       p.history.push({ ...b });
       if (p.history.length > 4) p.history.shift();
@@ -860,7 +1054,8 @@ export class Battle {
     const alive = this.alive(),
       t = this.tick;
     const visible = alive.filter((p) => p.body.cover < 0);
-    const teamView = this.squad ? visible.filter((q) => q.team === owner.team) : visible;
+    const teamView =
+      this.squad || this.playlist !== 'royale' ? visible.filter((q) => q.team === owner.team) : visible;
     const p = owner.hp ? owner : (teamView[owner.view % teamView.length] ?? owner);
     const smoke = this.effects.filter((e) => e.kind === 'smoke');
     const others = visible.filter(
@@ -877,7 +1072,12 @@ export class Battle {
           return Math.hypot(e.x - p.body.x - k * x, e.z - p.body.z - k * z) < 6;
         }),
     );
-    const weapon = (q: Fighter) => (q.heat > 35 || q.aim.zoom || q.reload > 0 ? q.bag[q.slot].gun : null);
+    const weapon = (q: Fighter) =>
+      isGesture(q.body.motion) || (this.playlist === 'hunt' && q.team === 1)
+        ? null
+        : q.heat > 35 || q.aim.zoom || q.reload > 0
+          ? q.bag[q.slot].gun
+          : null;
     const contacts: Point[] = [];
     for (const q of others) {
       if (
@@ -889,7 +1089,7 @@ export class Battle {
         contacts.push({ x: Math.round(q.body.x / 2) * 2, z: Math.round(q.body.z / 2) * 2 });
       }
     }
-    if (t % 900 < 40 && t >= 900)
+    if (this.playlist === 'royale' && t % 900 < 40 && t >= 900)
       for (const q of visible)
         if (q.mask && q !== p) contacts.push({ x: Math.round(q.body.x), z: Math.round(q.body.z) });
     const effects = this.effects.filter((e) =>
@@ -915,17 +1115,36 @@ export class Battle {
               self: p.index,
             }
           : undefined,
+        playlist: this.playlist,
+        round: this.round,
+        roundLimit: this.roundLimit,
+        standings: this.standings,
+        scores: this.scores,
+        goals: this.objectives(owner),
+        role:
+          this.playlist === 'hunt'
+            ? owner.team
+              ? 'Guest'
+              : 'Criminal'
+            : this.playlist === 'clash'
+              ? owner.team
+                ? 'Jade'
+                : 'Coral'
+              : '',
+        respawn: Math.max(0, owner.respawn - t),
+        shield: Math.max(0, owner.shield - t),
         city: this.city,
         custom: this.custom,
         team: this.squad ? owner.team + 1 : 0,
         bleed: Math.max(0, p.bleed - t),
         reviving: p.rescue,
         revivable: !!this.wounded(p),
-        allies: this.squad
-          ? alive
-              .filter((q) => q.team === owner.team && q !== p)
-              .map((q) => ({ name: q.name, hp: q.hp, down: !!q.bleed, x: q.body.x, z: q.body.z }))
-          : [],
+        allies:
+          this.squad || this.playlist === 'clash' || (this.playlist === 'hunt' && !owner.team)
+            ? alive
+                .filter((q) => q.team === owner.team && q !== p)
+                .map((q) => ({ name: q.name, hp: q.hp, down: !!q.bleed, x: q.body.x, z: q.body.z }))
+            : [],
         cars: this.cars,
         ride: p.ride,
         feed: this.feed,
@@ -963,7 +1182,18 @@ export class Battle {
         hit: p.hit,
         shot: p.shot,
         weapon: weapon(p),
-        others: others.map((q) => ({ index: q.index, body: q.body, weapon: weapon(q) })),
+        others: others.map((q) => ({
+          index: q.index,
+          body: q.body,
+          weapon: weapon(q),
+          ally: q.team === owner.team && (this.playlist !== 'hunt' || !owner.team),
+          witness:
+            this.playlist === 'hunt' &&
+            owner.team === 1 &&
+            q.team === 0 &&
+            t - q.shot < 2 * hz &&
+            clear(p.body, q.body),
+        })),
         loot: this.loot.filter((l) => distance(l, p.body) < 19),
         effects,
         contacts,
@@ -981,7 +1211,9 @@ type Client = {
   socket: Socket;
   body: Body;
 };
+type Series = { entrants: Client[]; points: number[]; round: number };
 interface Match {
+  series?: Series;
   game: Battle;
   clients: Map<string, Socket>;
   finishing: boolean;
@@ -990,30 +1222,50 @@ export function battleManager(store: MpStore) {
   const queue = new Map<string, Client>(),
     games = new Set<Match>(),
     byPlayer = new Map<string, Match>();
-  type Room = { code: string; size: number; clients: Client[] };
+  const queues = { clash: new Map<string, Client>(), hunt: new Map<string, Client>() };
+  function updateQueue(mode: keyof typeof queues) {
+    const roster = [...queues[mode].values()].map(({ username, level, rank }) => ({ username, level, rank }));
+    for (const c of queues[mode].values())
+      c.socket.emit('queued', { mode, count: roster.length, roster, required: mode === 'hunt' ? 20 : 16 });
+  }
+  type Room = { roundLimit: number; cup: boolean; code: string; size: number; clients: Client[] };
   const rooms = new Map<string, Room>(),
     lobbies = new Map<string, Room>();
   function roster(r: Room) {
     const roster = r.clients.map((c, i) => ({ username: c.username, team: 1 + Math.floor(i / r.size) }));
     r.clients.forEach((c, i) =>
-      c.socket.emit('queued', { code: r.code, host: i === 0, count: roster.length, size: r.size, roster }),
+      c.socket.emit('queued', {
+        cup: r.cup,
+        roundLimit: r.roundLimit,
+        code: r.code,
+        host: i === 0,
+        count: roster.length,
+        size: r.size,
+        roster,
+      }),
     );
   }
   let countdown = 0;
-  function start(clients: Client[], training: boolean, room?: Room) {
+  function start(clients: Client[], training: boolean, room?: Room, playlist: Playlist = 'royale') {
     const people: Participant[] = clients.map((c) => ({
       id: c.id,
       landing: c.landing,
       look: { shirt: c.body.shirt, pants: c.body.pants, features: c.body.features },
     }));
     if (training)
-      for (let i = 1; i < 6; i++)
+      for (let i = 1; i < (playlist === 'hunt' ? 20 : playlist === 'clash' ? 16 : 6); i++)
         people.push({
           landing: clients[0].landing,
           id: 'training-' + i,
           look: { shirt: i % 2 ? 'blue' : 'coral', pants: 'ink' },
         });
     const match: Match = { game: new Battle(people, training), clients: new Map(), finishing: false };
+    match.game.configurePlaylist(playlist);
+    if (room?.cup) {
+      match.series = { entrants: clients, points: clients.map(() => 0), round: 1 };
+      match.game.round = 1;
+      match.game.roundLimit = room.roundLimit;
+    }
     if (room) {
       rooms.delete(room.code);
       match.game.configureTeams(
@@ -1035,7 +1287,21 @@ export function battleManager(store: MpStore) {
     for (const c of queue.values())
       c.socket.emit('queued', { roster, count: queue.size, seconds: Math.ceil(countdown / hz) });
   }
-  function join(c: Client, training: boolean, mode?: string, code?: string, size = 1) {
+  function join(c: Client, training: boolean, mode?: string, code?: string, size = 1, roundLimit = 3) {
+    const variant = mode?.startsWith('hunt') ? 'hunt' : mode?.startsWith('clash') ? 'clash' : null;
+    if (variant) {
+      if (training) return start([c], true, undefined, variant);
+      const q = queues[variant];
+      q.set(c.id, c);
+      if (q.size === (variant === 'hunt' ? 20 : 16)) {
+        const clients = [...q.values()];
+        q.clear();
+        start(clients, false, undefined, variant);
+      } else updateQueue(variant);
+      return;
+    }
+    const cup = mode === 'cup';
+    if (cup) mode = 'host';
     if (mode === 'host' || mode === 'invite') {
       if (mode === 'host') {
         do {
@@ -1043,7 +1309,7 @@ export function battleManager(store: MpStore) {
             .toString(36)
             .toUpperCase();
         } while (rooms.has(code));
-        rooms.set(code, { code, size, clients: [] });
+        rooms.set(code, { code, cup, roundLimit, size: cup ? 1 : size, clients: [] });
       }
       const room = rooms.get(code ?? '');
       if (!room || room.clients.length >= 48)
@@ -1065,6 +1331,11 @@ export function battleManager(store: MpStore) {
     return byPlayer.get(id)?.game.players.find((p) => p.id === id);
   }
   function leave(id: string, disconnected: boolean) {
+    for (const mode of ['hunt', 'clash'] as const)
+      if (queues[mode].delete(id)) {
+        updateQueue(mode);
+        return true;
+      }
     const lobby = lobbies.get(id);
     if (lobby) {
       lobbies.delete(id);
@@ -1096,6 +1367,8 @@ export function battleManager(store: MpStore) {
         saved: false,
       });
     } else if (!m.finishing) {
+      if (p.hp || p.respawn || m.series) p.left = true;
+      p.respawn = 0;
       m.game.damage(p, 200, undefined, true);
       m.clients.get(id)?.emit('result', {
         title: 'Withdrew',
@@ -1118,6 +1391,7 @@ export function battleManager(store: MpStore) {
     socket.on('launch', () => {
       const r = lobbies.get(id);
       if (!r || r.clients[0].id !== id) return;
+      if (r.cup && r.clients.length < 12) return socket.emit('notice', 'Tournaments need 12 to 48 guests.');
       if (r.clients.length < 2 * r.size || r.clients.length % r.size)
         return socket.emit('notice', 'Fill at least two complete teams before launch.');
       start(r.clients, false, r);
@@ -1149,17 +1423,82 @@ export function battleManager(store: MpStore) {
     const g = m.game;
     games.delete(m);
     m.finishing = true;
-    const winner = g.alive()[0];
+    let team = g.winnerTeam();
+    let table: string[] = [];
+    const series = m.series;
+    if (series) {
+      for (const p of g.players)
+        if (!p.left)
+          series.points[p.index] += Math.max(0, g.players.length + 1 - (p.place || 1)) + p.kills * 2;
+      const leaders = g.players
+        .filter((p) => !p.left)
+        .sort((a, b) => series.points[b.index] - series.points[a.index] || a.index - b.index);
+      table = leaders.slice(0, 5).map((p, i) => i + 1 + '. ' + p.name + ' · ' + series.points[p.index]);
+      if (series.round < g.roundLimit && leaders.length > 1) {
+        const next = new Battle(
+          series.entrants.map((c) => ({
+            id: c.id,
+            landing: c.landing,
+            look: { shirt: c.body.shirt, pants: c.body.pants, features: c.body.features },
+          })),
+        );
+        next.configureTeams(
+          series.entrants.map((c) => c.username),
+          1,
+        );
+        next.round = ++series.round;
+        next.roundLimit = g.roundLimit;
+        next.standings = table;
+        next.embark();
+        for (const p of next.players) {
+          if (g.players[p.index].left) {
+            p.hp = 0;
+            p.left = true;
+          } else if (!m.clients.has(p.id)) p.absent = 15 * hz;
+        }
+        m.game = next;
+        m.finishing = false;
+        games.add(m);
+        return;
+      }
+      team = leaders[0]?.team ?? null;
+    }
+    const winner = g.players.find((p) => p.team === team && !p.left);
     let saved = false;
+    const rewards = new Map<string, { rating: number; xp: number; games: number; id: number }>();
     if (!g.custom && !g.training && g.players.length >= 12)
       try {
-        await store.finishDuel({
+        const profiles = await store.finishDuel({
           id: randomUUID(),
-          seed: 'battle-' + g.seed,
+          seed: g.playlist + '-' + g.seed,
           at: Date.now(),
           winnerId: winner?.id ?? null,
-          players: g.players.map((p) => ({ id: p.id, score: 100 * p.kills + p.tokens, findMs: [] })),
+          players: g.players.map((p) => ({
+            id: p.id,
+            score: 100 * p.kills + p.tokens + 50 * p.tasks,
+            findMs: [],
+            season: {
+              mode: g.playlist,
+              win: team === p.team,
+              draw: team === null,
+              kills: p.kills,
+              damage: p.dealt,
+              tasks: p.tasks,
+              revives: p.revives,
+              place: g.playlist === 'royale' ? p.place || 1 : team === p.team ? 1 : 2,
+              cover: Math.floor(p.body.score / hz),
+              left: p.left,
+              deaths: p.deaths,
+            },
+          })),
         });
+        if (profiles)
+          for (const profile of profiles) {
+            if (profile.season) {
+              const { rating, xp, total, id } = profile.season;
+              rewards.set(profile.id, { rating, xp, games: total.games, id });
+            }
+          }
         saved = true;
       } catch {
         console.error('[battle] Result persistence failed');
@@ -1167,25 +1506,41 @@ export function battleManager(store: MpStore) {
     for (const p of g.players) {
       if (byPlayer.get(p.id) === m) byPlayer.delete(p.id);
       m.clients.get(p.id)?.emit('result', {
-        title: winner?.team === p.team ? 'Victory' : winner ? 'Defeat' : 'Draw',
-        unranked: g.custom || g.players.length < 12,
-        reason:
-          (g.custom
-            ? 'Private · ' + (g.squad ? 'Team ' + (p.team + 1) + ' · ' + p.revives + ' revives · ' : '')
-            : g.training
-              ? 'Training · no ranked rewards. '
-              : g.players.length < 12
-                ? 'Unranked · '
-                : '') +
-          'Place ' +
-          (p.place || 1) +
-          ' of ' +
-          g.players.length +
-          ' · ' +
-          p.kills +
-          (p.kills === 1 ? ' elimination · ' : ' eliminations · ') +
-          p.tokens +
-          ' tokens',
+        reward: rewards.get(p.id),
+        damage: p.dealt,
+        place: p.place || 1,
+        title: team === p.team ? 'Victory' : team !== null ? 'Defeat' : 'Draw',
+        unranked: g.training || g.custom || g.players.length < 12,
+        reason: series
+          ? 'Tournament final · ' + table.join(' / ') + ' · Your points ' + series.points[p.index]
+          : g.playlist !== 'royale'
+            ? (g.training ? 'Practice · ' : '') +
+              (g.playlist === 'hunt' ? 'Relics and witnesses' : 'Coral and Jade') +
+              ' · ' +
+              g.scores.join(' – ') +
+              ' · ' +
+              p.kills +
+              ' KOs · ' +
+              p.deaths +
+              ' deaths · ' +
+              p.tasks +
+              ' objectives'
+            : (g.custom
+                ? 'Private · ' + (g.squad ? 'Team ' + (p.team + 1) + ' · ' + p.revives + ' revives · ' : '')
+                : g.training
+                  ? 'Training · no ranked rewards. '
+                  : g.players.length < 12
+                    ? 'Unranked · '
+                    : '') +
+              'Place ' +
+              (p.place || 1) +
+              ' of ' +
+              g.players.length +
+              ' · ' +
+              p.kills +
+              (p.kills === 1 ? ' elimination · ' : ' eliminations · ') +
+              p.tokens +
+              ' tokens',
         score: p.body.score,
         saved,
         training: g.training,
@@ -1200,7 +1555,7 @@ export function battleManager(store: MpStore) {
     for (const m of games) {
       const g = m.game;
       g.advance();
-      if (g.done()) {
+      if (g.done() || (g.training && g.players[0].left)) {
         void finish(m);
         continue;
       }
@@ -1214,6 +1569,7 @@ export function battleManager(store: MpStore) {
     bind,
     tick,
     leave,
-    has: (id: string) => lobbies.has(id) || queue.has(id) || byPlayer.has(id),
+    has: (id: string) =>
+      queues.hunt.has(id) || queues.clash.has(id) || lobbies.has(id) || queue.has(id) || byPlayer.has(id),
   };
 }

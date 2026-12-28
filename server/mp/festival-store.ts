@@ -1,9 +1,11 @@
+import { claim, type Board } from '../../shared/season.ts';
 import { randomBytes } from 'node:crypto';
 import type { PlayerProfile } from '../../shared/mp.ts';
 import type { AvatarConfig } from '../../shared/avatar.ts';
 import type { Identity } from './auth.ts';
 import {
   applyPurchase,
+  settled,
   applyReward,
   freshProfile,
   type MatchRecord,
@@ -23,13 +25,22 @@ export class FestivalStore implements MpStore {
     private readonly key: string,
   ) {}
   private async call<T>(op: string, payload: unknown): Promise<T> {
-    const res = await fetch(this.url + '/rest/v1/rpc/festival_game_api', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(10000),
-      headers: { apikey: this.publishable, 'x-festival-key': this.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ op, payload }),
-    });
+    const res = await fetch(
+      this.url +
+        '/rest/v1/rpc/' +
+        (op === 'hunt'
+          ? 'festival_hunt_board'
+          : op === 'season'
+            ? 'festival_season_board'
+            : 'festival_game_api'),
+      {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+        headers: { apikey: this.publishable, 'x-festival-key': this.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(op === 'season' || op === 'hunt' ? payload : { op, payload }),
+      },
+    );
     if (!res.ok) throw new Error('Festival database ' + op + ' failed (' + res.status + ')');
     return (await res.json()) as T;
   }
@@ -107,25 +118,22 @@ export class FestivalStore implements MpStore {
   async recordMatch(match: MatchRecord) {
     await this.call('commit', { match, updates: [] });
   }
+  seasonBoard(id: number, hunt = false) {
+    return this.call<Board[]>(hunt ? 'hunt' : 'season', { season_id: id });
+  }
+  claimPass(id: string, season: number, n: number) {
+    return this.change(id, (p) => claim(p, season, n, Date.now()));
+  }
   async finishDuel(match: MatchRecord) {
     const ids = match.players.map((p) => p.id);
     for (let i = 0; i < 5; i++) {
       const rows = await this.rows(ids);
       if (rows.length !== ids.length) throw new Error('Missing participant');
       const updates = rows.map(({ data, revision }) => {
-        const win = data.id === match.winnerId;
-        return {
-          revision,
-          data: applyReward(data, {
-            win,
-            loss: !win && match.winnerId !== null,
-            played: true,
-            coins: 0,
-            xp: win ? 50 : 15,
-          }),
-        };
+        return { revision, data: settled(data, match) };
       });
-      if ((await this.call<Commit>('commit', { match, updates })) === 'saved') return;
+      if ((await this.call<Commit>('commit', { match, updates })) === 'saved')
+        return updates.map((u) => u.data);
     }
     throw new Error('Match persistence busy');
   }

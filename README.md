@@ -2,7 +2,7 @@
 
 # Masquerade Royale · The Last Guest
 
-**One rival in a crowd of masked guests. Can you spot them before they spot you?**
+**Steal the relics. Spot the impostors. Survive the lockdown.**
 
 [**Play on Render ↗**](https://festival-crowd-hunt.onrender.com/) · [Classic hunt](https://festival-crowd-hunt.onrender.com/index.html) · [Online hub](https://festival-crowd-hunt.onrender.com/mp.html) · [Run locally](#run-locally)
 
@@ -23,6 +23,16 @@ Watch the dashed line on the minimap. It marks the next lockdown. As the crowd l
 **[Battle Royale controls and equipment](docs/BATTLE_ROYALE.md)** · Select **Train vs bots** for a separate practice match with five bots. Competitive rooms use human players only.
 
 **Play with friends** · Open **Private match** in the wardrobe, choose Solo, Duos or Squads of four and share your room code. Teammates join in order. Hold **P** near a downed teammate for six seconds to revive them.
+
+## Pick your next match
+
+| Mode | Players | How to win |
+| --- | --- | --- |
+| **Criminal Hunt** | 4 Criminals vs 16 Guests | Steal three relics or stop the thieves with a baton and five witness tasks. |
+| **Squad Clash** | 8 vs 8 | Lead the elimination count when the six-minute clock expires. |
+| **Solo tournament** | 12–48 by invitation | Earn placement and elimination points across one, three or five rounds. |
+
+**[Season guide](docs/BATTLE_ROYALE.md#seasons-and-rewards)** · Track your first five placements, check both leaderboards and collect rewards from 60 battle pass tiers. Try either team mode against bots before joining the public queue.
 
 ## Your first duel
 

@@ -1,3 +1,4 @@
+import { seasonPanel } from './season';
 import { districts } from '../../shared/city';
 import { battleHUD } from './battle';
 import './style.css';
@@ -86,6 +87,8 @@ async function start() {
     status('');
   }
   function pending(busy: boolean) {
+    for (const id of ['hunt', 'huntPractice', 'clash', 'clashPractice', 'cup', 'seasonOpen'])
+      button(id).disabled = busy || waiting;
     select('landing').disabled = busy || waiting;
     if (!waiting) el('roomInfo').hidden = el('roster').hidden = true;
     el('private').hidden = waiting;
@@ -177,6 +180,7 @@ async function start() {
         autoConnect: false,
       });
       const client = socket;
+      seasonPanel(client);
       const unwatch = isGuest
         ? () => {}
         : await watchToken(cfg, (t) => {
@@ -240,9 +244,11 @@ async function start() {
           resetOffer();
           pending(false);
           el('roomInfo').hidden = el('roster').hidden = false;
-          el('roomLabel').textContent = 'Room ' + lobby.code + ' · ' + lobby.count + '/48';
+          el('roomLabel').textContent =
+            (lobby.cup ? 'Tournament ' : 'Room ') + lobby.code + ' · ' + lobby.count + '/48';
           el('launch').hidden = !lobby.host;
-          button('launch').disabled = lobby.count < lobby.size * 2 || lobby.count % lobby.size !== 0;
+          button('launch').disabled =
+            lobby.count < (lobby.cup ? 12 : lobby.size * 2) || lobby.count % lobby.size !== 0;
           el('roster').textContent = lobby.roster
             .map(
               (p: { team: number; username: string }) =>
@@ -251,10 +257,30 @@ async function start() {
             .join('\n');
           queue.textContent = 'Leave room';
           status(
-            lobby.host
-              ? 'Share the code. Start with two or more full teams. Private matches are unranked.'
-              : 'Waiting for the host · Unranked match',
+            lobby.cup
+              ? lobby.roundLimit + ' rounds · At least 12 players · No ranked rewards'
+              : lobby.host
+                ? 'Share the code. Start with two or more full teams. Private matches are unranked.'
+                : 'Waiting for the host · Unranked match',
           );
+          return;
+        }
+        if (lobby?.mode) {
+          pending(false);
+          el('roster').hidden = false;
+          el('roster').textContent = lobby.roster.map((p: { username: string }) => p.username).join(' · ');
+          status(
+            (lobby.mode === 'hunt' ? 'Criminal Hunt' : 'Squad Clash') +
+              ' · ' +
+              lobby.count +
+              ' / ' +
+              lobby.required +
+              ' · Waiting for human players',
+          );
+          if (!offer)
+            offer = window.setTimeout(() => {
+              if (waiting) el('offer').hidden = false;
+            }, 25000);
           return;
         }
         if (lobby?.roster) {
@@ -363,7 +389,20 @@ async function start() {
     }
   }
   guest.onclick = () => void enter();
-  function join(solo: boolean, mode?: 'battle' | 'training' | 'host' | 'invite') {
+  let fallback: 'training' | 'huntPractice' | 'clashPractice' = 'training';
+  function join(
+    solo: boolean,
+    mode?:
+      | 'battle'
+      | 'training'
+      | 'host'
+      | 'invite'
+      | 'cup'
+      | 'hunt'
+      | 'clash'
+      | 'huntPractice'
+      | 'clashPractice',
+  ) {
     if (mode) hud.unlock();
     if (waiting) {
       resetOffer();
@@ -374,12 +413,14 @@ async function start() {
       return;
     }
     pending(true);
+    fallback = mode === 'hunt' ? 'huntPractice' : mode === 'clash' ? 'clashPractice' : 'training';
     status('Saving outfit…');
     socket?.emit('join', {
       username: name.value.trim(),
       ...look(),
       practice: solo,
       mode,
+      roundLimit: mode === 'cup' ? Number(select('roundLimit').value) : undefined,
       teamSize: mode === 'host' ? Number(select('teamSize').value) : undefined,
       roomCode: mode === 'invite' ? setting('code').value.trim().toUpperCase() : undefined,
       landing: mode ? select('landing').selectedIndex : undefined,
@@ -388,9 +429,11 @@ async function start() {
   el('offer').onclick = () => {
     if (waiting) {
       join(false);
-      join(false, 'training');
+      join(false, fallback);
     }
   };
+  for (const mode of ['hunt', 'clash', 'huntPractice', 'clashPractice', 'cup'] as const)
+    el(mode).onclick = () => join(false, mode);
   el('launch').onclick = () => socket?.emit('launch');
   el('host').onclick = () => join(false, 'host');
   el('invite').onclick = () => {

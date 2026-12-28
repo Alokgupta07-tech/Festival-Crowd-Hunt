@@ -501,3 +501,67 @@ footer {
   background: #81e6c4;
   color: #111827;
 }
+#playlists,
+#tiers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+#playlists button,
+#tiers button {
+  font-size: 13px;
+  padding: 10px 9px;
+}
+#season {
+  background: linear-gradient(150deg, #211c2c, #10111b);
+  color: #fff7ec;
+  border: 1px solid #ffca7475;
+  border-radius: 14px;
+  padding: clamp(14px, 4vw, 32px);
+  width: min(640px, 95vw);
+  max-height: 88dvh;
+  line-height: 1.6;
+}
+#season::backdrop {
+  background: #080610be;
+}
+#season h2 {
+  font-size: clamp(28px, 5vw, 42px);
+  margin: 6px 0;
+}
+#season h3,
+#season small,
+#seasonOpen {
+  color: #ffcd86;
+}
+#season progress {
+  width: 100%;
+  accent-color: #f7b55c;
+}
+#dismiss {
+  float: right;
+  padding: 8px 14px;
+}
+#tiers {
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  max-height: 220px;
+  overflow: auto;
+  margin: 15px 0;
+}
+#tiers button {
+  white-space: pre-line;
+  line-height: 1.6;
+}
+#tiers button:disabled {
+  color: #e7d3b5;
+  background: #302d41;
+  opacity: 1;
+}
+#season details {
+  border-top: 1px solid #ffffff24;
+  padding-top: 12px;
+}
+#season details div {
+  white-space: pre-wrap;
+  line-height: 1.85;
+}

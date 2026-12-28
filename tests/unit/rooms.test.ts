@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Battle, battleManager } from '../../server/mp/battle';
 import { spawn, idle, hz, wardrobe } from '../../shared/royale';
 import type { Socket } from 'socket.io';
@@ -21,6 +21,8 @@ it('validates invite settings and never accepts a team id from the browser', () 
   expect(wardrobe.safeParse(data).success).toBe(true);
   expect(wardrobe.safeParse({ ...data, team: 1 }).success).toBe(false);
   expect(wardrobe.safeParse({ ...data, teamSize: 10 }).success).toBe(false);
+  expect(wardrobe.safeParse({ ...data, mode: 'cup', roundLimit: 5 }).success).toBe(true);
+  expect(wardrobe.safeParse({ ...data, mode: 'cup', roundLimit: 500 }).success).toBe(false);
 });
 it('ignores friendly damage and allows a stationary six-second rescue', () => {
   const g = teams(),
@@ -150,5 +152,58 @@ it('advances a marksman round independently of the shooter and allows dodging', 
     if (dodged) b.body.x = 2;
     g.advance();
     expect(b.hp).toBe(dodged ? 100 : 28);
+  }
+});
+
+it('locks tournament entry at twelve, carries points over three rounds and keeps private results unranked', () => {
+  const m = battleManager({} as MpStore);
+  const original = Battle.prototype.embark;
+  const rounds: Battle[] = [];
+  const spy = vi.spyOn(Battle.prototype, 'embark').mockImplementation(function (this: Battle) {
+    original.call(this);
+    rounds.push(this);
+  });
+  try {
+    let code = '',
+      launch = () => {};
+    const results: { title: string; saved: boolean; reason: string }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const id = 'Player' + i;
+      const events = {
+        on(key: string, handler: () => void) {
+          if (!i && key === 'launch') launch = handler;
+        },
+        emit(key: string, val: { code: string; title: string; saved: boolean; reason: string }) {
+          if (key === 'queued') code = val.code;
+          if (key === 'result') results.push(val);
+        },
+      };
+      const socket = { ...events, volatile: events } as unknown as Socket;
+      m.bind(id, socket);
+      m.join(
+        { id, socket, username: id, level: 1, rank: 'Beginner', body: spawn(0, look) },
+        false,
+        i ? 'invite' : 'cup',
+        code,
+      );
+      if (i === 10) {
+        launch();
+        expect(rounds).toHaveLength(0);
+      }
+    }
+    launch();
+    for (let i = 0; i < 3; i++) {
+      const g = rounds[i];
+      expect(g.round).toBe(i + 1);
+      if (i) expect(g.standings[0]).toContain('Player0');
+      while (g.flight) g.advance();
+      for (const p of g.players.slice(1)) g.damage(p, 200, g.players[0], true);
+      m.tick();
+    }
+    expect(results).toHaveLength(12);
+    expect(results.filter((r) => r.title === 'Victory')).toHaveLength(1);
+    expect(results.every((r) => !r.saved && r.reason.includes('Player0 · 102'))).toBe(true);
+  } finally {
+    spy.mockRestore();
   }
 });

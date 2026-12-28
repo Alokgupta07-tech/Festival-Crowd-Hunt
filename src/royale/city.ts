@@ -225,7 +225,7 @@ export function cityScene(scene: T.Scene) {
       c.base.material.color.set(!v.hp ? iron : v.truck ? 0x37766c : 0xbf3c33);
     });
     const ids: number[] = [],
-      count = zone(tick, true).crowd;
+      count = zone(tick, true, b.playlist).crowd;
     bodies.count = 0;
     const angles = new T.Euler(0, 0, 0, 'YXZ');
     const limb = (
