@@ -1,7 +1,8 @@
 /**
  * Persistence for profiles, wallets, inventories and match history.
  *
- * Two drivers behind one interface:
+ * Three drivers behind one interface:
+ *  - FestivalStore uses a game-only API and private tables on a shared Supabase project.
  *
  *  - `JsonStore` — a single file under `data/` (git-ignored). Used for development, for the demo
  *    deployment and by the tests. Writes are serialised and atomic (write, then rename).
@@ -13,6 +14,7 @@
  * balance, an XP total or a match outcome: it sends *intent* (buy this, equip that) and the server
  * writes the consequence.
  */
+import { FestivalStore } from './festival-store.ts';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { type AvatarConfig, DEFAULT_AVATAR } from '../../shared/avatar.ts';
@@ -480,6 +482,12 @@ function fromRow(row: ProfileRow): PlayerProfile {
 
 export function createStore(env: NodeJS.ProcessEnv = process.env): MpStore {
   const url = env['SUPABASE_URL']?.trim();
+  const gameKey = env['FESTIVAL_GAME_KEY']?.trim();
+  if (gameKey) {
+    const publishable = env['SUPABASE_ANON_KEY']?.trim();
+    if (!url || !publishable) throw new Error('Missing Supabase game settings');
+    return new FestivalStore(url.replace(/\/+$/, ''), publishable, gameKey);
+  }
   const key = env['SUPABASE_SERVICE_ROLE_KEY']?.trim();
   if (url && key) return new SupabaseStore(url, key);
   return new JsonStore(env['MP_DATA_FILE']?.trim() || 'data/multiplayer.json');

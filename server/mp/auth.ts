@@ -33,16 +33,18 @@ export interface AuthConfig {
   readonly jwtSecret: string | null;
   readonly allowGuests: boolean;
   readonly guestSecret: string;
+  readonly sharedProject?: boolean;
 }
 
 export function authConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AuthConfig {
   const supabaseUrl = env['SUPABASE_URL']?.trim().replace(/\/+$/, '') || null;
-  // Supabase profile IDs are UUIDs. Never send a guest ID to PostgREST.
+  // The dedicated database requires UUIDs. The isolated game schema also supports signed guests.
   const allowGuests =
     env['MP_ALLOW_GUESTS'] !== '0' &&
     (!supabaseUrl || (!env['SUPABASE_SERVICE_ROLE_KEY']?.trim() && env['MP_ALLOW_GUESTS'] === '1'));
   return {
     supabaseUrl,
+    sharedProject: !!env['FESTIVAL_GAME_KEY']?.trim(),
     supabaseAnonKey: env['SUPABASE_ANON_KEY']?.trim() || null,
     jwtSecret: env['SUPABASE_JWT_SECRET']?.trim() || null,
     allowGuests,
@@ -85,6 +87,10 @@ export async function verifyToken(token: string | undefined, cfg: AuthConfig): P
       ? await jwtVerify(token, key, { ...options, algorithms: ['HS256'] })
       : await jwtVerify(token, getKeys(), { ...options, algorithms: ['ES256', 'RS256'] });
     if (payload.role !== 'authenticated' || payload.is_anonymous === true) throw Error('Account required');
+    if (cfg.sharedProject) {
+      const metadata = payload['app_metadata'] as {provider?:string} | undefined;
+      if (metadata?.provider !== 'google') throw Error('Google account required');
+    }
     const sub = typeof payload['sub'] === 'string' ? payload['sub'] : null;
     if (!sub) throw new AuthError('bad-token', 'The token carries no user.');
     const meta = (payload['user_metadata'] ?? {}) as Record<string, unknown>;

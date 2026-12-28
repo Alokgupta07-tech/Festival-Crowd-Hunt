@@ -408,7 +408,7 @@ async function start() {
     actions.blend = actions.jump = actions.tag = false;
   }, 1000 / hz);
   status(
-    googleAvailable(cfg) ? '' : 'Google sign-in is not configured. Guest progress may reset on deployment.',
+    googleAvailable(cfg) ? '' : 'Google sign-in is unavailable. You can play as a temporary guest.',
   );
   if (new URLSearchParams(location.search).has('error') || location.hash.includes('error=')) {
     history.replaceState({}, '', location.pathname);
@@ -417,10 +417,10 @@ async function start() {
   }
   if (
     googleAvailable(cfg) &&
-    (location.search.includes('code=') || Object.keys(localStorage).some((k) => k.endsWith('-auth-token')))
+    (location.search.includes('code=') || localStorage.getItem('festival-game-auth-token'))
   )
     void enter(true);
-  else if (cfg.guestAllowed && localStorage.getItem('fch.mp.guest')) void enter();
+  else if (!googleAvailable(cfg) && cfg.guestAllowed && localStorage.getItem('fch.mp.guest')) void enter();
 }
 start().catch((e) => {
   console.error(e);

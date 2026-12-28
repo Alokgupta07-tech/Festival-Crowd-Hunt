@@ -69,10 +69,7 @@ If you pick a different service name in Render, that becomes your hostname.
   its own, so nothing breaks — it just feels slow once.
 - **Ephemeral disk.** Profiles, coins and match history live in `data/multiplayer.json` and are lost
   when the instance restarts or redeploys. Two ways to keep them:
-  1. **Supabase (free tier)** — set `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
-     `SUPABASE_SERVICE_ROLE_KEY` in the dashboard, run `supabase/migrations/0001_multiplayer.sql`,
-     and progress becomes durable plus Google sign-in starts working. See
-     [Accounts](../README.md#accounts-google-sign-in-through-supabase-optional).
+  1. **Supabase** — follow the [game storage and sign-in guide](GOOGLE_OAUTH_SETUP.md). The live deployment uses the shared-project option.
   2. **A persistent disk** (paid) mounted at `/opt/render/project/src/data` and `MP_DATA_FILE`
      pointed into it.
 - **One instance.** Rooms and the matchmaking queue are in memory. Two instances without a shared

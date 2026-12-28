@@ -112,7 +112,7 @@ async function supabaseClient(cfg: MpConfigResponse): Promise<SupabaseAuthLike |
   if (supabase) return supabase;
   const mod = await import('@supabase/supabase-js');
   supabase = mod.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+    auth: { storageKey: 'festival-game-auth-token', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
   }).auth;
   return supabase;
 }
@@ -135,7 +135,7 @@ export async function signInWithGoogle(cfg: MpConfigResponse): Promise<boolean> 
 
 export async function signOut(cfg: MpConfigResponse): Promise<void> {
   const client = await supabaseClient(cfg);
-  await client?.signOut();
+  await client?.signOut({ scope: 'local' });
   try {
     localStorage.removeItem(GUEST_KEY);
   } catch {
@@ -162,7 +162,7 @@ export async function acquireSession(cfg: MpConfigResponse, name: string): Promi
           session: {
             token: data.session.access_token,
             guest: false,
-            name: data.session.user.user_metadata?.full_name ?? null,
+            name: null,
           },
         };
     } catch {

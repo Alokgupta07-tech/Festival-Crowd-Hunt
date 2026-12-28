@@ -118,15 +118,34 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   }
 }
 
-/** GET /api/mp/config */
-export function mpConfig(cfg: AuthConfig, res: ServerResponse): void {
+let readiness: { url: string; expires: number; result: Promise<boolean> } | undefined;
+export async function googleReady(cfg: AuthConfig) {
+  if (!cfg.sharedProject) return !!cfg.supabaseUrl && !!cfg.supabaseAnonKey;
+  const url = cfg.supabaseUrl;
+  if (!url || !cfg.supabaseAnonKey) return false;
+  if (readiness && readiness.url === url && readiness.expires > Date.now()) return readiness.result;
+  // The shared project's provider can be enabled later without a Render restart.
+  const result = fetch(url + '/auth/v1/settings', {
+    headers: { apikey: cfg.supabaseAnonKey },
+    redirect: 'error',
+    signal: AbortSignal.timeout(3500),
+  })
+    .then(async (res) => res.ok && (await res.json()).external?.google === true)
+    .catch(() => false);
+  readiness = { url, expires: Date.now() + 60000, result };
+  return result;
+}
+
+export async function mpConfig(cfg: AuthConfig, res: ServerResponse): Promise<void> {
+  const ready = await googleReady(cfg);
+  res.setHeader('Cache-Control', 'no-store');
   json(res, 200, {
     multiplayer: true,
     protocol: PROTOCOL_VERSION,
     worldVersion: WORLD_VERSION,
     guestAllowed: cfg.allowGuests,
-    supabaseUrl: cfg.supabaseUrl,
-    supabaseAnonKey: cfg.supabaseAnonKey,
+    supabaseUrl: ready ? cfg.supabaseUrl : null,
+    supabaseAnonKey: ready ? cfg.supabaseAnonKey : null,
   });
 }
 

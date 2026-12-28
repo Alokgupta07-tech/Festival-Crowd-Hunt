@@ -9,7 +9,7 @@ import type { ChatLine, MatchEnd, PlayerProfile, RoomState, RoundEnd, RoundStart
 import { isGraphicsError, reloadUrl } from '../render/gpu';
 import { graphicsBanner, graphicsCard } from '../ui/graphics';
 import { type AppState, mountApp } from './app';
-import { type MpConfigResponse, acquireSession, loadConfig, rememberName, signOut, watchToken } from './session';
+import { type MpConfigResponse, acquireSession, googleAvailable, signInWithGoogle, loadConfig, rememberName, signOut, watchToken } from './session';
 import { MpSocket, ServerClock } from './net';
 import { type MpScene, createScene } from './scene';
 import './mp.css';
@@ -59,18 +59,39 @@ async function start(): Promise<void> {
   const wanted = (params.get('name') ?? '').slice(0, 16);
   if (wanted) rememberName(wanted);
 
+  const returning = params.has('code') || params.has('error') || location.hash.includes('error=');
   const acquired = await acquireSession(cfg, wanted);
-  if (!acquired.ok) {
-    if (acquired.reason === 'needs-google') {
-      fail('Sign in to play online', 'This server only accepts Google accounts. Sign in to keep your coins, wardrobe and rank.', {
+  if (googleAvailable(cfg) && (!acquired.ok || acquired.session.guest)) {
+    if (returning) history.replaceState({}, '', location.pathname);
+    fail(
+      'Join the festival',
+      returning
+        ? 'Google sign-in did not finish. Please try again.'
+        : 'Use a Google account to keep your progress across devices.',
+      {
         label: 'Continue with Google',
         run: () => {
-          void import('./session').then((m) => m.signInWithGoogle(cfg));
+          void signInWithGoogle(cfg).catch(() => {
+            bootText.textContent = 'Google sign-in failed. Please retry.';
+          });
         },
-      });
-    } else {
-      fail('Guests are switched off', 'This server needs an account, but it has no sign-in provider configured. Ask the host to set SUPABASE_URL and SUPABASE_ANON_KEY.');
-    }
+      },
+    );
+    if (!acquired.ok) return;
+    const play = document.createElement('button');
+    play.className = 'fch-mp-btn';
+    play.textContent = 'Continue as guest';
+    boot.append(play);
+    await new Promise<void>((resolve) => {
+      play.onclick = () => resolve();
+    });
+    boot.querySelectorAll('.fch-mp-boot-detail, button').forEach((el) => el.remove());
+  }
+  if (!acquired.ok) {
+    fail('Sign-in unavailable', 'Please retry in a moment.', {
+      label: 'Retry',
+      run: () => location.reload(),
+    });
     return;
   }
 

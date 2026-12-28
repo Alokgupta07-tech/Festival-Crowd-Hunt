@@ -200,23 +200,7 @@ configure Google sign-in below to keep progress across devices.
 
 ### Accounts: Google sign-in through Supabase (optional)
 
-1. Create a Supabase project, then run `supabase/migrations/0001_multiplayer.sql` (SQL editor, or
-   `supabase db push`). It creates the seventeen tables, the `public_profiles` view, row-level
-   security on everything, and the four `security definer` functions that move money atomically.
-2. Authentication → Providers → enable **Google**, and add your site's URL to the redirect allow
-   list (`http://localhost:5180/**` while developing).
-3. Copy the project URL and the **anon** key into your environment. Put the **service-role** key
-   there too — it belongs on the server only, never in a browser build:
-
-```bash
-SUPABASE_URL=https://xxxx.supabase.co
-SUPABASE_ANON_KEY=eyJ...
-SUPABASE_SERVICE_ROLE_KEY=eyJ...
-```
-
-With those set, `/mp.html` offers **Continue with Google**. Without them, guests play instead. To
-require accounts on a server, set `MP_ALLOW_GUESTS=0`. Every variable is documented in
-[`.env.example`](.env.example).
+Use the [Google setup guide](docs/GOOGLE_OAUTH_SETUP.md) for sign-in and storage. The live game uses private game tables in a shared project. The standalone database migrations are for a dedicated empty project only.
 
 ### Deploy the online server
 

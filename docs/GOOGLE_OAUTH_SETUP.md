@@ -1,20 +1,13 @@
-# Account setup
+# Google accounts for the game
 
-1. Apply the three SQL migrations (0001 through 0003) in order in a Supabase project. Verify the permissions in DATABASE_SCHEMA.md.
-2. In Google Cloud create a Web OAuth client. Register the callback listed by Supabase, normally https://PROJECT.supabase.co/auth/v1/callback. Enable Google in Auth → Providers and save the Google ID and secret there.
-3. In Supabase Auth URL Configuration use the canonical HTTPS Render origin as the site URL. Allow the root and /royale.html as redirect targets. If Classic online is enabled also include /mp.html. For local testing add http://127.0.0.1:5180/royale.html. Keep the allowlist exact.
-4. In Render set SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and MP_ALLOW_GUESTS=0 together. Use asymmetric signing with JWKS. Do not put the service key in a client variable. Guests use string IDs incompatible with the account tables.
-5. Redeploy. Verify Google with two accounts in separate browser profiles. Sign out and return, check username and wardrobe restoration, finish a match and reload both accounts. Test cancellation, expired sessions and denial of access to another player's profile.
+## Shared Supabase project
 
-The PKCE callback returns to the page that requested it. The client shares the existing session module. See [Supabase Google provider setup](https://supabase.com/docs/guides/auth/social-login/auth-google).
+The live game uses a private `festival_game` schema. Never run the standalone migrations in `supabase/migrations` against this shared project. Leave the existing Site URL, other redirect entries and unrelated tables intact.
 
-## Live service
+### Enable Google
 
-- [Service environment](https://dashboard.render.com/web/srv-dcoe33cipgvc73f6enq0/env)
-- [Supabase projects](https://supabase.com/dashboard/projects)
-- [Google OAuth clients](https://console.cloud.google.com/auth/clients)
-
-Set the site URL to https://festival-crowd-hunt.onrender.com and register these Supabase redirect URLs.
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients), create a Web application OAuth client. Add the game origin `https://festival-crowd-hunt.onrender.com` to authorized JavaScript origins. Use the callback URL displayed by the Supabase Google provider as the authorized redirect URI. It normally ends with `/auth/v1/callback`.
+2. In Supabase Authentication → URL Configuration append the following exact redirect URLs.
 
 ```text
 https://festival-crowd-hunt.onrender.com/
@@ -22,4 +15,31 @@ https://festival-crowd-hunt.onrender.com/royale.html
 https://festival-crowd-hunt.onrender.com/mp.html
 ```
 
-The Google client secret belongs in the Supabase provider settings. The database service-role key belongs in the Render environment. Keep both out of the repository. The game server checks the token issuer, time claims, audience and authenticated role. The guest issuer is disabled when database credentials are present.
+3. In Authentication → Providers → Google, save the Google client ID and secret and enable Google. This setting and the Auth user directory are shared across the Supabase project. Keep the Google secret in Supabase only.
+4. Wait up to one minute and refresh the game. The server checks provider availability on configuration requests. Sign in from the game, customize your guest, play, reload and sign out. Check that another app's session stays signed in. Test the Classic hub and cancellation separately.
+
+The browser uses PKCE and local logout. The server verifies the project's signing keys, issuer, audience, expiry, authenticated role and Google provider metadata. Guest sessions expire separately. Guest progress does not automatically transfer to a Google profile.
+
+### Install storage on a new shared project
+
+The live project has already been initialized. For a new installation, first check that the schema and RPC names are unused. Apply [the shared migration](../supabase/shared-project/001_festival_game.sql) once. Keep the private schema outside the Data API exposed schemas. Generate a random 32-byte credential encoded as 64 hex characters in a secret manager. Compute the SHA-256 digest of that exact text locally. Store only the digest in the credentials table.
+
+```sql
+insert into festival_game.credentials(digest)
+values (decode('<hex digest>', 'hex'))
+on conflict (singleton) do update set digest=excluded.digest;
+```
+
+Set these environment variables on the game server and redeploy.
+
+- `SUPABASE_URL` holds the HTTPS project URL.
+- `SUPABASE_ANON_KEY` holds the publishable key.
+- `FESTIVAL_GAME_KEY` holds the original random credential. It must stay server-side.
+- `MP_ALLOW_GUESTS=1` keeps temporary guests enabled.
+- `MP_SECRET` signs guest sessions independently.
+
+The server calls only `public.festival_game_api`. The RPC verifies the game key and accepts a fixed set of game operations. Never grant the game server a shared project service-role key. Sign-in users, database capacity and API quotas are shared. The game saves profiles and match records separately and does not copy Google names or email addresses. Plan retention of expired guest records and account deletion in the game schema independently.
+
+## Standalone database alternative
+
+On a dedicated, empty Supabase project only, use the three migrations under `supabase/migrations` in sequence, set the dedicated service-role key on the server, omit `FESTIVAL_GAME_KEY`, and set `MP_ALLOW_GUESTS=0`. The standalone tables require UUIDs. Follow the same Google configuration steps above.
