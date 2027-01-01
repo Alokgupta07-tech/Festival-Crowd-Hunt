@@ -1,3 +1,4 @@
+import { population } from '../../shared/city';
 import {procession} from './procession';
 import {FrameBudget,FrameStats,interpolate} from './frame-budget';
 import lod from './lod.json';
@@ -474,8 +475,13 @@ export async function createScene(solo = false) {
           hair.detail(near||quality===2&&!far);
         }
         if(role==='courier'&&mode==='play'&&quality===0)mesh.geometry.setIndex(middleIndex);
-        if(role==='courier')hair.expose(!helmet,mode!=='play'||quality===2);
-        costume?.(time,speed,role!=='courier'||helmet);
+        if(role==='courier'||role==='remote')hair.expose(!helmet,mode!=='play'||quality===2);
+        if(role==='remote'){
+          const d=(p.x-camera.position.x)**2+(p.z-camera.position.z)**2;
+          mesh.geometry.setIndex(d>900?farIndex:d>100||quality===0?middleIndex:full);
+          hair.detail(d<100 && quality!==0);
+        }
+        costume?.(time,speed,role==='watch'||helmet);
         const prevYaw = root.rotation.y;
         const reset = first;
         if (player) {
@@ -518,11 +524,15 @@ export async function createScene(solo = false) {
       },
     };
   }
-  const distant=solo?procession(scene,rig.scene,shadowMat,textile):undefined;
+  const distant=procession(scene,rig.scene,shadowMat,textile,solo?visitors:population);
   const frustum=new T.Frustum(),clip=new T.Matrix4(),volume=new T.Sphere(new T.Vector3(),1.21);
   const people = Array.from({ length: visitors }, () => actor()),
-    hero = actor(true, solo ? 'courier' : ''),
+    guest = actor(true, solo ? 'courier' : ''),
     other = actor(true);
+  const fighter = solo ? guest : actor(true,'courier');
+  fighter.root.visible=false;
+  let hero = guest;
+  const prior = new Map<number,Body>();
   const arena = solo ? () => {} : surroundings(scene);
   const patrols = solo ? Array.from({ length: 4 }, () => actor(false, 'watch')) : [];
   let run: LanternRun | undefined;
@@ -568,7 +578,8 @@ export async function createScene(solo = false) {
   let paused=false;
   function adapt(ms:number){
     if(document.hidden||mode!=='play')return;
-    if(pace.sample(ms,quality===0?.64:.76))resize()
+    const floor=quality===0 ? (solo ? .64 : .56) : .76;
+    if(pace.sample(ms,floor))resize()
   }
   function resize() {
     const areaLimit=Math.sqrt([500000,940000,1800000][quality]/Math.max(1,innerWidth*innerHeight))
@@ -606,7 +617,7 @@ export async function createScene(solo = false) {
     }
     if(document.hidden||paused)return;
     // No 60 Hz requirement for the idle title tableau.
-    if(solo&&mode==='home'&&now-last<32)return;
+    if(mode==='home'&&now-last<32)return;
     if(!pace.ready(now))return;
     if(mode==="play")stats.record(now-last);
     adapt(now - last);
@@ -634,7 +645,15 @@ export async function createScene(solo = false) {
     arena(f);
     const b = f?.battle;
     const crowd = b ? zone(tick, b.city, b.playlist).crowd : visitors;
-    const close = city(f, tick, Math.round([12, 28, 48][quality] * pace.scale ** 2));
+    const detailed = Math.round([12,28,48][quality]*pace.scale**2);
+    const nearRange=quality===0 ? 6+11*pace.scale**2 : 36+13*pace.scale;
+    const close = city(f,tick,detailed);
+    const nextHero = b ? fighter : guest;
+    if (hero !== nextHero) {
+      hero.root.visible=false;
+      hero=nextHero;
+      hero.reset();
+    }
     const passable = b
       ? (x: number, z: number, r: number) => openCity(x, z, r, f?.self.floor)
       : run
@@ -657,8 +676,8 @@ export async function createScene(solo = false) {
       -pitch,
       !!b?.reloading || !!run?.reloadAt,
       b?.fittings,
-      run ? f?.self.lean : 0,
-      run && f?.self.stance==="prone",
+      f?.self.lean ?? 0,
+      f?.self.stance==="prone",
     );
     const decoys = b?.effects.filter((e) => e.kind === 'decoy') ?? [];
     ghosts.forEach((g, i) => {
@@ -669,10 +688,10 @@ export async function createScene(solo = false) {
     for (const a of opponents) if (a) a.root.visible = false;
     for (const q of b?.others ?? []) {
       const a = (opponents[q.index] ??= actor(true, 'remote')),
-        p = q.body;
-      if (a.root.position.distanceToSquared(new T.Vector3(p.x, 0, p.z)) > 2) a.reset();
+        p = interpolate(prior.get(q.index),q.body,tween);
+      if ((a.root.position.x-p.x)**2+(a.root.position.z-p.z)**2 > 2) a.reset();
       a.root.visible = true;
-      a.arm(q.weapon, 0, p.y + rise(p));
+      a.arm(q.weapon,0,p.y+rise(p),0,false,[],p.lean,p.stance==='prone');
       a.show(p, tick / hz, p.y, p.speed, dt);
     }
     const desiredFov =
@@ -705,11 +724,14 @@ export async function createScene(solo = false) {
     if (f) {
       const p = f.self,
         r = f.rival;
+      let aimPose=p;
+      if(b && zoomed && !b.flight && !b.watching && !p.vault && p.cover<0)
+        aimPose={...p,yaw:yaw+Math.PI};
       if(run)target.set(p.x,p.y,p.z);else target.lerp(eye.set(p.x,p.y,p.z),1-Math.exp(-dt*22));
       // Keep the original visitor and their exact gait visible during cover.
       if (hero.root.visible)
         hero.show(
-          p,
+          aimPose,
           b || run ? tick / hz : t,
           target.y + (run?.scooter.mounted ? 0.2 : 0),
           run?.scooter.mounted ? 0 : p.speed,
@@ -763,13 +785,17 @@ export async function createScene(solo = false) {
           target.z - sz * 5 -sx*p.lean*.19,
         );
       } else if (b) {
-        const shoulder = side * (zoomed ? 0.29 : 0.53) + p.lean * 0.24;
+        const offset=(p.lean || side)*(zoomed ? .27 : .49)+p.lean*.24;
+        shoulderNow = reduced ? offset : T.MathUtils.damp(shoulderNow,offset,16,dt);
+        const shoulder=shoulderNow;
+        const drop=1.24-eyeHeight(p);
+        crouchNow=reduced ? drop : T.MathUtils.damp(crouchNow,drop,15,dt);
         if (passable(camera.position.x + sz * shoulder, camera.position.z - sx * shoulder, 0.06)) {
           camera.position.x += sz * shoulder;
           camera.position.z -= sx * shoulder;
         }
-        camera.position.y = target.y + p.floor + eyeHeight(p) + pitch * arm;
-        camera.lookAt(target.x - sx * 8, target.y + p.floor + eyeHeight(p) - pitch * 8, target.z - sz * 8);
+        camera.position.y = target.y + p.floor + 1.24 - crouchNow + pitch * arm;
+        camera.lookAt(target.x - sx * 8, target.y + p.floor + 1.24 - crouchNow - pitch * 8, target.z - sz * 8);
       }
     } else {
       const edit = mode === 'studio',
@@ -805,7 +831,7 @@ export async function createScene(solo = false) {
       }
     }
     camera.updateMatrixWorld();
-    if(solo)frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     distant?.start(run?.rain??0);
     people.forEach((a, i) => {
       const id = close ? close[i] : i;
@@ -821,7 +847,7 @@ export async function createScene(solo = false) {
           f?.self.cover === id ||
           quality !== 0 ||
           Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14);
-      if(a.root.visible&&solo&&f?.self.cover!==id){
+      if(a.root.visible&&f?.self.cover!==id){
         volume.center.set(p.x,.91,p.z);
         a.root.visible=frustum.intersectsSphere(volume);
       }
@@ -829,13 +855,25 @@ export async function createScene(solo = false) {
         const prev = visitor(id, tick - 1, f?.seed ?? 42);
         const speed=Math.hypot(p.x-prev.x,p.z-prev.z)*hz;
         const d=(p.x-camera.position.x)**2+(p.z-camera.position.z)**2;
-        if(distant&&run&&quality!==2&&id!==f?.self.cover&&d>(quality===0?12+5*pace.scale:36+13*pace.scale)){
+        if(id!==f?.self.cover && ((close && (i>=detailed || d>289)) || ((run||b)&&quality!==2&&d>nearRange))){
           distant.add(id,p,speed,dt);a.root.visible=false;
         }else a.show(p,tick/hz+id*.35,0,speed,dt);
       }
     });
-    distant?.finish();
-    if (run && f) {
+    // The city can have 1,536 guests. Only evaluate visible distant poses.
+    let remaining=Math.ceil([24,64,150][quality]*pace.scale);
+    if(close && f)for(let i=people.length;i<close.length && remaining>0;i++){
+      const id=close[i];
+      if(id>=crowd)continue;
+      const p=visitor(id,tick,f.seed);
+      volume.center.set(p.x,.91,p.z);
+      if(!frustum.intersectsSphere(volume))continue;
+      const prev=visitor(id,tick-1,f.seed);
+      remaining--;
+      distant.add(id,p,Math.hypot(p.x-prev.x,p.z-prev.z)*hz,dt);
+    }
+    distant.finish();
+    if ((run || (b && !b.flight)) && f) {
       // Leave a narrow corridor between the shoulder camera and our avatar.
       // Never hide the guest actually acting as our disguise.
       const x = camera.position.x,
@@ -844,7 +882,7 @@ export async function createScene(solo = false) {
         dz = target.z - z,
         len = dx * dx + dz * dz;
       people.forEach(({ root }, id) => {
-        if (!root.visible || f.self.cover === id) return;
+        if (!root.visible || f.self.cover === (close ? close[id] : id)) return;
         const u = root.position.x - x,
           v = root.position.z - z;
         const proj = (u * dx + v * dz) / Math.max(0.01, len);
@@ -904,6 +942,9 @@ export async function createScene(solo = false) {
       studioLight.visible = m === 'studio' || (solo && m === 'home');
       if (changedStudio) resize();
       frame = null;
+      prior.clear();
+      stats.reset();
+      crouchNow=shoulderNow=0;
       pending = [];
       zoomed = false;
       hero.reset();
@@ -924,6 +965,9 @@ export async function createScene(solo = false) {
         other.reset();
       }
       if (f.battle) {
+        prior.clear();
+        if(frame?.battle && frame.seed===f.seed && frame.battle.round===f.battle.round)
+          for(const q of frame.battle.others)prior.set(q.index,q.body);
         const ack = f.battle.ack;
         pending = pending.filter((k) => (k.seq ?? 0) > ack);
         f = { ...f, self: { ...f.self } };

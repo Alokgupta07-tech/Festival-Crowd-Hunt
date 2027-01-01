@@ -48,7 +48,10 @@ const labels: Record<Action, string> = {
 };
 export function battleHUD(send: (a: Action) => void) {
   const map = el('radar') as HTMLCanvasElement,
-    ctx = map.getContext('2d')!;
+    ctx = map.getContext('2d',{willReadFrequently:true})!;
+  const pixelScale=matchMedia('(pointer: coarse)').matches?1.5:3;
+  map.width=map.height=144*pixelScale;
+  let radarAt=0;
   const meter = el('vitals'),
     panel = el('pack'),
     reticle = el('cross');
@@ -389,7 +392,10 @@ export function battleHUD(send: (a: Action) => void) {
     }
     const wide = map.classList.contains('wide') || !!b.flight,
       k = wide ? 0.88 : 2.55;
-    ctx.setTransform(3, 0, 0, 3, 0, 0);
+    const now=performance.now();
+    if(now<radarAt)return;
+    radarAt=now+(wide?50:90);
+    ctx.setTransform(pixelScale,0,0,pixelScale,0,0);
     ctx.clearRect(0, 0, 144, 144);
     ctx.save();
     ctx.translate(72, 72);

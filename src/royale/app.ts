@@ -65,10 +65,38 @@ async function start() {
     };
   }
   apply();
+  const meter=el('frameMeter');
+  let startTime=0, samples=0, lastSample=0;
+  const timings:number[]=[];
+  scene.observe(now=>{
+    if(!playing || !hud.active || document.hidden)return;
+    if(!startTime){
+      startTime=lastSample=now;
+      meter.textContent='Measuring FPS…';
+      return;
+    }
+    timings.push(now-lastSample);
+    lastSample=now;
+    samples++;
+    const elapsed=now-startTime;
+    if(elapsed<1000)return;
+    timings.sort((a,b)=>a-b);
+    meter.textContent=(1000*samples/elapsed).toFixed(1)+' FPS · p95 '+Math.round(timings[Math.ceil(.95*samples)-1])+' ms';
+    samples=timings.length=0;
+    startTime=now;
+  });
+  function resetMeter(){startTime=samples=timings.length=0;meter.textContent=''}
+  document.addEventListener('visibilitychange',resetMeter);
+  function setStance(next:typeof stance){
+    stance=next;
+    el('quickDuck').setAttribute('aria-pressed',String(stance==='crouch'));
+    el('quickLow').setAttribute('aria-pressed',String(stance==='prone'));
+  }
+  el('quickLow').onclick=()=>el('low').click();
   el('quickDuck').onclick = () => el('duck').click();
   if(matchMedia('(pointer: coarse)').matches)el('bag').textContent='Pack';
-  el('duck').onclick = () => (stance = stance === 'crouch' ? 'stand' : 'crouch');
-  el('low').onclick = () => (stance = stance === 'prone' ? 'stand' : 'prone');
+  el('duck').onclick = () => setStance(stance === 'crouch' ? 'stand' : 'crouch');
+  el('low').onclick = () => setStance(stance === 'prone' ? 'stand' : 'prone');
   el('side').onclick = () => scene.swap();
   const hud = battleHUD((cmd) => socket?.emit('act', cmd));
   let offer = 0;
@@ -77,10 +105,17 @@ async function start() {
     offer = 0;
     el('offer').hidden = true;
   }
+  // Collapse bursts of stale HUD packets into one update per display frame.
+  let pendingHUD:Frame|undefined;
+  let hudRequest=0;
   function page(id: string) {
+    cancelAnimationFrame(hudRequest);
+    hudRequest=0;
+    pendingHUD=undefined;
     resetOffer();
     hud.reset();
-    stance = 'stand';
+    setStance('stand');
+    resetMeter();
     playing = id === 'play';
     document.body.className = playing ? 'play' : id === 'studio' ? 'edit' : '';
     document.querySelectorAll('section').forEach((s) => (s.hidden = s.id !== id));
@@ -153,7 +188,22 @@ async function start() {
   let rehearsing = false;
   const keys = new Set<string>(),
     actions = { blend: false, jump: false, tag: false };
+  const held=new Set<string>();
+  for(const [id,key] of [['peekLeft','KeyJ'],['peekRight','KeyO']]){
+    const control=el(id);
+    control.onpointerdown=e=>{
+      control.setPointerCapture(e.pointerId);
+      held.add(key);
+      control.setAttribute('aria-pressed','true');
+    };
+    control.onlostpointercapture=()=>{
+      held.delete(key);
+      control.setAttribute('aria-pressed','false');
+    };
+  }
   const clear = () => {
+    held.clear();
+    for(const id of ['peekLeft','peekRight'])el(id).setAttribute('aria-pressed','false');
     hud.stop();
     keys.clear();
     Object.assign(actions, { blend: false, jump: false, tag: false });
@@ -319,7 +369,15 @@ async function start() {
         }
         scene.update(f);
         if (f.battle) {
-          hud.render(f, scene.yaw);
+          if(!hud.active)hud.render(f,scene.yaw);
+          else {
+            pendingHUD=f;
+            if(!hudRequest)hudRequest=requestAnimationFrame(()=>{
+              hudRequest=0;
+              if(pendingHUD && playing)hud.render(pendingHUD,scene.yaw);
+              pendingHUD=undefined;
+            });
+          }
           return;
         }
         const p = f.self;
@@ -584,8 +642,11 @@ async function start() {
     const turn = axis('ArrowRight', 'ArrowLeft');
     const tilt = axis('ArrowDown', 'ArrowUp');
     if (turn || tilt) scene.rotate((300 * turn) / hz, (200 * tilt) / hz);
-    const x = axis('KeyD', 'KeyA') + stickX,
-      z = axis('KeyS', 'KeyW') + stickY;
+    // Radial dead zone preserves direction and lets a light touch walk.
+    const radius=Math.hypot(stickX,stickY);
+    const gain=radius<=.09 ? 0 : Math.min(1,(radius-.09)/.91)/radius;
+    const x = axis('KeyD', 'KeyA') + stickX*gain,
+      z = axis('KeyS', 'KeyW') + stickY*gain;
     const k = Math.max(1, Math.hypot(x, z)),
       s = Math.sin(scene.yaw),
       c = Math.cos(scene.yaw);
@@ -599,7 +660,7 @@ async function start() {
       ...actions,
       stance,
       revive: keys.has('KeyP'),
-      lean: axis('KeyO', 'KeyJ'),
+      lean: Number(keys.has('KeyO')||held.has('KeyO'))-Number(keys.has('KeyJ')||held.has('KeyJ')),
       blend: actions.blend || (hud.active && keys.has('KeyB')),
       tag: actions.tag || keys.has('KeyF'),
       x: (x * c + z * s) / k,

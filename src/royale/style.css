@@ -659,3 +659,14 @@ footer {
     max-width: 183px;
   }
 }
+
+#frameMeter { font: 10px/1.4 monospace; color: #b8d9d7; font-variant-numeric: tabular-nums; }
+#battleActions button[aria-pressed=true] { background:#97ead3; color:#10292b; }
+#peekLeft, #peekRight { min-width:44px; touch-action:none; user-select:none; }
+@media(max-width:680px){
+  #battleActions { display:grid; grid-template-columns:repeat(4,minmax(44px,1fr)); }
+  #battleActions button { padding:7px 4px; }
+}
+@media(max-width:420px){
+  #battleActions { grid-template-columns:repeat(2,minmax(60px,1fr)); }
+}

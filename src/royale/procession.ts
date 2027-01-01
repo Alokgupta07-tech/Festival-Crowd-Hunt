@@ -6,7 +6,7 @@ import lod from './lod.json';
 
 // Bake the actual rig once. Fetch adjacent poses in the vertex shader, so a
 // procession doesn't need a skeleton upload and several draws per person.
-export function procession(scene:T.Scene, rig:T.Group, shadow:T.Material, colors:Record<string,number>){
+export function procession(scene:T.Scene, rig:T.Group, shadow:T.Material, colors:Record<string,number>,capacity=Number(visitors)){
   const source=clone(rig);
   const actor=source.getObjectByName('FestivalGuest') as T.SkinnedMesh;
   actor.skeleton.pose(); source.updateMatrixWorld(true);
@@ -80,21 +80,21 @@ export function procession(scene:T.Scene, rig:T.Group, shadow:T.Material, colors
       #include <colorspace_fragment>
     }`
   });
-  const group=new T.InstancedMesh(geo,material,visitors);
-  const shade=new T.InstancedMesh(new T.PlaneGeometry(1.6,1.1).rotateX(-Math.PI/2),shadow,visitors);
+  const group=new T.InstancedMesh(geo,material,capacity);
+  const shade=new T.InstancedMesh(new T.PlaneGeometry(1.6,1.1).rotateX(-Math.PI/2),shadow,capacity);
   group.frustumCulled=shade.frustumCulled=false;
   const attr=(name:string,size=3)=>{
-    const a=new T.InstancedBufferAttribute(new Float32Array(visitors*size),size);
+    const a=new T.InstancedBufferAttribute(new Float32Array(capacity*size),size);
     geo.setAttribute(name,a);return a;
   };
   const jacket=attr('jacket'),trousers=attr('trousers'),skin=attr('skin'),locks=attr('locks'),gait=attr('gait',2);
-  const palette=Array.from({length:visitors},(_,i)=>{
+  const palette=Array.from({length:capacity},(_,i)=>{
     const v=visitor(i,0,0);
     return [colors[v.shirt],colors[v.pants],[0xf7c6a5,0xd39468,0xa66346,0x673925][v.features.tone],
       [0x211619,0x643120,0x16141b,0xc28b56][v.features.hair]].map(c=>new T.Color(c));
   });
   const attrs=[jacket,trousers,skin,locks,gait];
-  const phase=Array.from({length:visitors},(_,i)=>i*.381966);
+  const phase=Array.from({length:capacity},(_,i)=>i*.381966);
   const transform=new T.Matrix4();
   scene.add(group,shade);
   return {
@@ -117,8 +117,11 @@ export function procession(scene:T.Scene, rig:T.Group, shadow:T.Material, colors
     },
     finish(){
       if(!group.count)return;
-      for(const a of attrs)a.needsUpdate=true;
-      group.instanceMatrix.needsUpdate=shade.instanceMatrix.needsUpdate=true;
+      for(const a of [...attrs,group.instanceMatrix,shade.instanceMatrix]){
+        a.clearUpdateRanges();
+        a.addUpdateRange(0,group.count*a.itemSize);
+        a.needsUpdate=true;
+      }
     }
   };
 }
