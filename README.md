@@ -1,3 +1,19 @@
+# The Last Guest • Lantern Run / Drift 0.4.0
+
+[Play instructions, controls and local multiplayer setup](PLAY-FIRST.md)
+
+Drift adds prone crawling, left and right peeking, chest vaulting, aim strafing, a shoulder switch, an open-face character and a 60-second automated performance test. The mobile game remains an original, stylized 3D prototype. See [Drift movement and device testing](docs/DRIFT.md).
+
+From a checkout run `npm ci` and `npm run portable`. The release ZIP includes the built game. Open **local/Lantern-Run.html** to play offline. Escape a lantern-lit festival with three seals. Blend with a guest, duck patrols and reach the north gate before the final bell.
+
+Velocity targets 60 Hz in the solo mission. It adds a batched crowd, interpolated motion, a custom courier satchel and reflected lantern highlights. See [performance and validation](docs/VELOCITY.md).
+
+The earlier Monsoon edition added motion-captured locomotion, an original courier kit, shelter interiors, a stun sidearm, destructible lanterns, changing weather and an electric scooter. The Android build script writes to local/. See [the build notes](docs/MONSOON.md) for scope, sources and outstanding work.
+
+The current source also includes the Royale city, duel and classic game. Run `npm ci`, `npm run build:online` and `npm run start:online`, then open http://localhost:8080/. The links and older images below come from the original project. Public deployments may be running a different version.
+
+---
+
 <div align="center">
 
 # Masquerade Royale · The Last Guest

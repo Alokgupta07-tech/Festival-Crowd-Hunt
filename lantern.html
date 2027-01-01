@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="theme-color" content="#0d1622" />
+    <title>Lantern Run • The Last Guest</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="world" aria-label="The Promenade at dusk"></canvas>
+    <div id="grade"></div>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 54 50" width="44" height="42" fill="none" stroke="currentColor" stroke-width="2.1">
+          <path
+            d="M27 3 34 14 27 24 20 14Z M5 12 17 15 25 26 14 23Z M49 12 37 15 29 26 40 23Z M9 25 22 30 27 43 14 34Z M45 25 32 30 27 43 40 34Z"
+          />
+          <path fill="currentColor" d="M27 8 30 14 27 19 24 14Z" />
+        </svg>
+        <span>THE LAST GUEST</span>
+      </div>
+      <nav>
+        <a id="online" href="./royale.html" hidden>Multiplayer</a
+        ><button id="audio" aria-label="Sound effects" title="Sound effects" aria-pressed="true">
+          <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14" /></svg></button
+        ><button id="options" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h9m5 0h4M3 17h3m5 0h10" />
+            <circle cx="14.5" cy="7" r="2.5" />
+            <circle cx="8.5" cy="17" r="2.5" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <main id="menu">
+      <div class="eyebrow"><i></i> DRIFT &nbsp; / &nbsp; 03</div>
+      <h1>Lantern <em>Run</em></h1>
+      <p>Lift three seals. Disappear into the crowd.<br />Reach the north gate before the last bell.</p>
+      <div class="modes">
+        <button id="normal" aria-pressed="true">Standard <small>120 s</small></button
+        ><button id="expert" aria-pressed="false">Expert <small>80 s</small></button>
+      </div>
+      <div class="launch">
+        <button id="start" class="primary" disabled>Preparing market…</button
+        ><button id="how">How to play</button>
+      </div>
+    </main>
+    <footer>
+      <span><i></i> PROMENADE &nbsp; / &nbsp; BLUE HOUR</span><span id="best">PERSONAL BEST &nbsp; —</span>
+    </footer>
+    <section id="hud" hidden>
+      <small hidden id="statsReadout"></small>
+      <div id="mission">
+        <span id="task"></span>
+        <div id="seals"><b></b><b></b><b></b></div>
+        <small id="cover"></small>
+      </div>
+      <div id="top">
+        <span id="clock">02:00</span>
+        <div id="bearing"></div>
+      </div>
+      <button id="pause" aria-label="Pause">Ⅱ</button>
+      <canvas
+        id="map"
+        width="290"
+        height="360"
+        aria-label="North-facing map of patrols and next objective"
+      ></canvas>
+      <div id="marker"><b>◇</b><span></span></div>
+      <div id="alert">
+        <span id="threat">UNSEEN</span>
+        <div><i id="meter"></i></div>
+      </div>
+      <div id="prompt" role="status"></div>
+      <span id="reticle">·</span><button id="ride" hidden>E · Ride</button><button id="ammo">ARC</button>
+      <div id="stick"><i></i></div>
+      <div id="course" hidden></div>
+      <div id="energy" aria-label="Sprint stamina"><i></i></div>
+      <div id="buttons">
+        <button id="peekL" aria-label="Lean left">‹ Lean</button><button id="peekR" aria-label="Lean right">Lean ›</button>
+        <button id="prone">Prone</button><button id="switchSide" aria-label="Swap shoulder">Swap</button>
+        <button id="aim">Aim</button><button id="fire">Fire</button><button id="duck">Crouch</button
+        ><button id="jump">Jump</button> <button id="sprint">Sprint</button><button id="blend">Blend</button>
+      </div>
+      <div id="help">
+        <kbd>WASD</kbd> Move &nbsp; <kbd>Drag</kbd> Look &nbsp; <kbd>Shift</kbd> Sprint &nbsp;
+        <kbd>C</kbd> Crouch &nbsp; <kbd>B</kbd> Blend &nbsp; <kbd>Space</kbd> Jump &nbsp; <kbd>Q</kbd> Aim
+        &nbsp; <kbd>F</kbd> Fire &nbsp; <kbd>R</kbd> Reload &nbsp; <kbd>Z</kbd> Prone &nbsp; <kbd>X/V</kbd> Lean &nbsp; <kbd>K</kbd> Swap
+      </div>
+    </section>
+    <dialog id="panel">
+      <button id="close" aria-label="Close">×</button>
+      <div class="eyebrow"><i></i> THE LAST GUEST</div>
+      <h2 id="heading"></h2>
+      <div id="details"></div>
+      <div id="settings">
+        <label
+          >Graphics<select id="quality">
+            <option>Performance</option>
+            <option>Balanced</option>
+            <option>High</option>
+          </select></label
+        >
+        <label
+          >Look sensitivity<input type="range" id="sens" min=".25" max="2.5" step=".05" value="1"
+        /></label>
+        <label>Courier helmet<input id="helmet" type="checkbox" /></label>
+        <label>Reduce camera motion<input type="checkbox" id="comfort" /></label>
+        <label>FPS, resolution and frame time<input type="checkbox" id="stats" /></label
+        ><label>Sound effects<input type="checkbox" id="fx" checked /></label>
+        <button id="benchmark">Run 60 s benchmark →</button>
+        <small id="lastBench"></small>
+      </div>
+      <div class="launch">
+        <button class="primary" id="go">Resume</button><button id="quit">Main menu</button>
+      </div>
+    </dialog>
+    <div id="loading">
+      <strong>THE LAST GUEST</strong>
+      <p id="progress">Opening the Promenade…</p>
+    </div>
+    <script type="module" src="/src/lantern/main.ts"></script>
+  </body>
+</html>

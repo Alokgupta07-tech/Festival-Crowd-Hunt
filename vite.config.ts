@@ -60,7 +60,7 @@ function scoreStore(): ScoreStore {
 }
 
 /**
- * The published static build (VITE_STATIC=1) stays a single page: GitHub Pages has no server, so
+ * The static build includes both offline games. GitHub Pages has no match server, so
  * mp.html is not built at all and nothing on the site links to it.
  */
 const STATIC_ONLY = process.env.VITE_STATIC === '1';
@@ -71,11 +71,12 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 2000,
     rollupOptions: STATIC_ONLY
-      ? { input: { main: path.resolve(import.meta.dirname, 'index.html') } }
+      ? { input: { main: path.resolve(import.meta.dirname, 'index.html'), lantern: path.resolve(import.meta.dirname,'lantern.html') } }
       : {
           input: {
             main: path.resolve(import.meta.dirname, 'index.html'),
             royale: path.resolve(import.meta.dirname, 'royale.html'),
+            lantern: path.resolve(import.meta.dirname, 'lantern.html'),
             mp: path.resolve(import.meta.dirname, 'mp.html'),
           },
         },
@@ -83,5 +84,5 @@ export default defineConfig({
   /* cors: false = no other origin, not even another local server, is told it may read a response */
   server: { host: HOST, hmr: false, cors: false, headers: HEADERS, allowedHosts: ALLOWED_HOSTS },
   preview: { host: HOST, cors: false, headers: HEADERS, allowedHosts: ALLOWED_HOSTS },
-  test: { environment: 'node', include: ['tests/unit/**/*.test.ts'] },
+  test: { maxWorkers: 2, environment: 'node', include: ['tests/unit/**/*.test.ts'] },
 });

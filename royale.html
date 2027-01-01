@@ -13,13 +13,14 @@
     </header>
     <main>
       <section id="home">
-        <small>THE LAST GUEST &nbsp; • &nbsp; DEVELOPMENT BUILD</small>
+        <small>THE LAST GUEST &nbsp; / &nbsp; NIGHT MARKET</small>
         <h1>EVERYONE IS<br />HIDING <em>SOMETHING.</em></h1>
         <p>
           Enter a living festival. Disappear into the crowd.<br />Discover your rivals. Survive until the
           final guest.
         </p>
         <div>
+          <a id="soloMission" href="./lantern.html">Lantern Run · Solo</a>
           <button id="google">Sign in with Google</button>
           <button class="outline" id="guest" hidden>Play as guest</button>
         </div>
@@ -39,6 +40,11 @@
       <section hidden id="studio">
         <small id="stats"></small>
         <h2>Choose your look</h2>
+        <div id="quickModes">
+          <button id="training">Train vs bots</button>
+          <button id="practice" class="outline">Rehearse solo</button>
+          <a href="./lantern.html">Lantern Run</a>
+        </div>
         <button id="portrait" class="outline" aria-pressed="false">Face view</button>
         <label>Username<input id="name" maxlength="16" autocomplete="off" /></label>
         <div class="looks">
@@ -112,9 +118,8 @@
           </details>
           <button hidden id="offer">Leave queue and train with bots</button
           ><button id="battle">Battle Royale</button>
-          <button id="training" class="outline">Train vs bots</button><br />
+
           <button id="queue" class="outline">Find duel</button>
-          <button id="practice" class="outline">Rehearse solo</button>
         </div>
         <details>
           <summary>Leaderboard · all online modes</summary>
@@ -192,13 +197,15 @@
         </div>
         <div id="battleActions">
           <button hidden id="revive">Hold · Revive</button><button id="take" hidden></button
-          ><button id="bag">I · Pack</button><button id="ads">Aim</button><button id="shoot">Fire</button>
+          ><button id="quickDuck">Crouch</button><button id="bag">I · Pack</button
+          ><button id="ads">Aim</button><button id="shoot">Fire</button>
         </div>
         <div id="pack" hidden>
           <div id="inventory"></div>
-          <div id="commands"></div>
+
           <button id="duck">C · Crouch</button><button id="low">Z · Prone</button
           ><button id="side">K · Shoulder</button>
+          <div id="commands"></div>
           <p>J / O · Lean &nbsp; Tab · City map &nbsp; B · Blend or dive</p>
         </div>
         <button id="spectate">N · Next guest</button>

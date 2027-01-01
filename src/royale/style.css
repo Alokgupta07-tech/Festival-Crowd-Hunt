@@ -565,3 +565,97 @@ footer {
   white-space: pre-wrap;
   line-height: 1.85;
 }
+@font-face {
+  font-family: Festival;
+  src: url('../lantern/fonts/bebas-neue.ttf');
+}
+#home h1,
+#studio h2 {
+  font-family: Festival, sans-serif;
+  letter-spacing: 0.005em;
+  line-height: 0.91;
+}
+#home h1 {
+  font-size: clamp(54px, min(9vw, 13vh), 148px);
+}
+#home em {
+  font-style: normal;
+}
+#soloMission {
+  display: block;
+  width: fit-content;
+  padding: 12px 0;
+  margin: 2px 0 10px;
+  font:
+    24px Festival,
+    sans-serif;
+  letter-spacing: 0.06em;
+  color: #97f5df;
+}
+#quickModes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+#quickModes button,
+#quickModes a {
+  font-size: 13px;
+  padding: 11px 12px;
+  margin: 0;
+}
+#battleActions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+#battleActions button {
+  margin: 0;
+  padding: 12px 14px;
+}
+#take,
+#revive {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: 65vw;
+}
+#revive:not([hidden]) + #take {
+  bottom: calc(100% + 60px);
+}
+@media (min-width: 1051px) and (pointer: fine) {
+  .combat #battleActions {
+    bottom: 85px;
+  }
+  .combat footer {
+    right: 18px;
+    text-align: right;
+  }
+}
+@media (max-width: 1050px), (pointer: coarse) {
+  #battleActions button,
+  .combat footer button {
+    padding: 11px 9px;
+    font-size: 12px;
+    min-height: 44px;
+  }
+  .combat footer button {
+    margin: 2px;
+  }
+  #battleActions {
+    right: 12px;
+    max-width: calc(100% - 130px);
+  }
+}
+@media (max-width: 420px) {
+  #battleActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(64px, 1fr));
+    bottom: 116px;
+  }
+  .combat footer {
+    max-width: 183px;
+  }
+}

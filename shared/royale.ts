@@ -106,6 +106,8 @@ export function spawn(side: number, look: Look) {
     yaw: side ? 0 : Math.PI,
     vy: 0,
     speed: 0,
+    vx: 0,
+    vz: 0,
     cover: -1,
     until: 0,
     ready: 0,
@@ -172,6 +174,11 @@ export function nearby(
   const guest = nearestGuest(p, tick, seed, occupied, count);
   return guest.metres < blendRange ? guest.id : -1;
 }
+// Normalized stick response, with a small radial dead zone and no walk/run discontinuity.
+export function travelSpeed(stick: number, sprint: boolean) {
+  const t = Math.max(0, Math.min(1, (stick - 0.06) / 0.94));
+  return t * (sprint ? 6.4 : 2.2 + 2.4 * t);
+}
 export function step(
   p: Body,
   key: Input,
@@ -180,6 +187,7 @@ export function step(
   occupied: number | Set<number> = -1,
   count = visitors,
   city = false,
+  collision: typeof openCity = openCity,
 ) {
   const len = Math.hypot(key.x, key.z);
   if (p.cover >= 0 && (tick >= p.until || len > 0.1 || key.jump || key.tag)) {
@@ -216,7 +224,7 @@ export function step(
   }
   if (p.cover >= 0) {
     const { x, z, yaw } = visitor(p.cover, tick, seed);
-    Object.assign(p, { x, z, yaw, speed: 1.3 });
+    Object.assign(p, { x, z, yaw, speed: 1.3, vx: 0, vz: 0 });
     p.score++;
     return;
   }
@@ -254,6 +262,7 @@ export function step(
         frames = ladder ? 45 : high ? 18 : 9;
       const t = 1 - --p.vault / frames;
       p.vy = p.buffer = p.grace = p.slide = 0;
+      p.vx = p.vz = 0;
       p.speed = ladder ? 1.6 : high ? 1 : 4;
       if (ladder) {
         p.y = 3.6 * t;
@@ -271,7 +280,7 @@ export function step(
       }
       return;
     }
-    const sprint = key.run && len > 0.05 && p.stance === 'stand' && !p.swim && p.rest === 0;
+    const sprint = key.run && len > 0.06 && p.stance === 'stand' && !p.swim && p.rest === 0;
     if (sprint) {
       if (--p.stamina <= 0) p.rest = 80;
     } else {
@@ -286,30 +295,47 @@ export function step(
     if (p.grace) p.grace--;
     p.vy -= 18 / hz;
     p.y = Math.max(0, p.y + p.vy / hz);
-    const stride =
-      (p.down
-        ? 0.6
-        : p.swim
-          ? 2
-          : p.slide
-            ? 2 + p.slide * 0.35
-            : p.stance === 'crouch'
-              ? 1.4
-              : p.stance === 'prone'
-                ? 0.8
-                : sprint
-                  ? 6.4
-                  : len < 0.55
-                    ? 2.1
-                    : 4.6) / hz;
     const ox = p.x,
       oz = p.z;
-    if (!p.slide && len > 0.05) p.moveYaw = Math.atan2(key.x, key.z);
-    const x = ox + stride * (p.slide ? Math.sin(p.moveYaw) : key.x / Math.max(1, len));
-    const z = oz + stride * (p.slide ? Math.cos(p.moveYaw) : key.z / Math.max(1, len));
-    if (p.slide) p.slide--;
-    if (openCity(x, oz, 0.32, p.floor)) p.x = x;
-    if (openCity(p.x, z, 0.32, p.floor)) p.z = z;
+    const analog = Math.min(1, Math.max(0, (len - 0.06) / 0.94));
+    const speed = p.down
+      ? 0.6 * analog
+      : p.swim
+        ? 2 * analog
+        : p.stance === 'crouch'
+          ? 1.4 * analog
+          : p.stance === 'prone'
+            ? 0.8 * analog
+            : travelSpeed(len, sprint);
+    const sx = key.x / (len || 1),
+      sz = key.z / (len || 1);
+    if (p.slide) {
+      const rate = 2 + p.slide-- * 0.35;
+      p.vx = Math.sin(p.moveYaw) * rate;
+      p.vz = Math.cos(p.moveYaw) * rate;
+    } else {
+      // Velocity lives in the shared simulation: replaying an input after a correction
+      // must produce the same acceleration, stop distance and wall contact.
+      const dx = sx * speed - p.vx,
+        dz = sz * speed - p.vz;
+      const braking = speed < p.speed || sx * p.vx + sz * p.vz < 0;
+      const accel = p.y > 0 ? 16 : braking ? 46 : 42;
+      const alpha = Math.min(1, accel / hz / (Math.hypot(dx, dz) || 1));
+      p.vx += dx * alpha;
+      p.vz += dz * alpha;
+      if (p.down || p.kneel) {
+        const cap = Math.min(1, speed / (Math.hypot(p.vx, p.vz) || 1));
+        p.vx *= cap;
+        p.vz *= cap;
+      }
+      if (Math.hypot(p.vx, p.vz) > 0.05) p.moveYaw = Math.atan2(p.vx, p.vz);
+    }
+    const x = ox + p.vx / hz,
+      z = oz + p.vz / hz;
+    if (collision(x, oz, 0.32, p.floor)) p.x = x;
+    else p.vx = 0;
+    if (collision(p.x, z, 0.32, p.floor)) p.z = z;
+    else p.vz = 0;
     const next = floorAt(p.x, p.z, p.floor);
     if (next < p.floor - 0.32) p.y += p.floor - next;
     p.floor = next;

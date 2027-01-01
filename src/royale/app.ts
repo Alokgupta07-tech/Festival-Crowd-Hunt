@@ -65,6 +65,8 @@ async function start() {
     };
   }
   apply();
+  el('quickDuck').onclick = () => el('duck').click();
+  if(matchMedia('(pointer: coarse)').matches)el('bag').textContent='Pack';
   el('duck').onclick = () => (stance = stance === 'crouch' ? 'stand' : 'crouch');
   el('low').onclick = () => (stance = stance === 'prone' ? 'stand' : 'prone');
   el('side').onclick = () => scene.swap();
@@ -125,7 +127,7 @@ async function start() {
     portrait.textContent = on ? 'Full view' : 'Face view';
     scene.portrait(on);
   };
-  quality.value = localStorage.getItem('gala.quality') || 'Low';
+  quality.value = localStorage.getItem('gala.quality') || (matchMedia('(pointer: coarse)').matches?'Low':'Medium');
   quality.onchange = () => {
     scene.setQuality(quality.selectedIndex);
     localStorage.setItem('gala.quality', quality.value);

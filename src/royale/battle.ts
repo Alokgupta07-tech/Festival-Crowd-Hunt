@@ -287,7 +287,7 @@ export function battleHUD(send: (a: Action) => void) {
     (el('ads') as HTMLButtonElement).disabled = !!b.flight;
     reticle.hidden = !!b.flight;
     el('take').textContent = close
-      ? 'F · ' + ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'][close.rarity] + ' ' + close.item
+      ? (matchMedia('(pointer: coarse)').matches?'Take ':'F · ') + ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'][close.rarity] + ' ' + close.item
       : '';
     meter.textContent =
       'HP ' + b.hp + '   ◆ ' + b.armor + '   /   ' + b.kills + ' KOs   /   Heat ' + b.heat + '%';

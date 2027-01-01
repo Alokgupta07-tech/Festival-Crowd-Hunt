@@ -2,7 +2,7 @@
   "name": "festival-crowd-hunt",
   "private": true,
   "version": "0.1.0",
-  "description": "Festival Crowd Hunt \u2014 a fully code-created 3D find-the-man-in-the-crowd game: a festival town of ten thousand animated people built with Three.js, playable solo or by two players passing one device.",
+  "description": "Festival Crowd Hunt — a fully code-created 3D find-the-man-in-the-crowd game: a festival town of ten thousand animated people built with Three.js, playable solo or by two players passing one device.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -22,7 +22,8 @@
     "mp:server": "vite-node server/mp/standalone.ts",
     "build:server": "esbuild server/mp/standalone.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist-server/standalone.mjs",
     "build:online": "npm run build && npm run build:server",
-    "start:online:dev": "vite-node server/mp/standalone.ts"
+    "start:online:dev": "vite-node server/mp/standalone.ts",
+    "portable": "node scripts/portable.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

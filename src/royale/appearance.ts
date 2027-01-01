@@ -1,4 +1,3 @@
-import recording from './performance.json';
 import * as T from 'three';
 
 // Shoulder, waist, hip and limb proportions. Keep the head, feet and
@@ -78,9 +77,39 @@ export function skinTexture() {
   return map;
 }
 
-// Four RGBA rows pack 16 Face Cap weights, sampled at 30 Hz.
+// Generate a seamless 30 Hz idle expression with slightly staggered eyelids.
 export function captureMap() {
-  const map = new T.DataTexture(new Uint8Array(recording.flat()), recording[0].length / 4, 4);
+  const samples = new Uint8Array(335 * 16);
+  for (let i = 0; i < 335; i++) {
+    const phase = (2 * Math.PI * i) / 335;
+    const wave = (n: number, b = 0) => 0.5 + 0.5 * Math.sin(phase * n + b);
+    const pulse = (c: number, w: number) => Math.exp(-(((i - c) / w) ** 2));
+    const blink = (delay: number) =>
+      pulse(31 + delay, 2.5) + pulse(127 + delay, 2.8) + pulse(139 + delay, 2) + pulse(251 + delay, 2.9);
+    const smile = 0.35 * pulse(92, 22) + 0.26 * pulse(212, 26);
+    const channels = [
+      blink(0),
+      blink(0.35),
+      0.19 * wave(3),
+      0.09 * wave(5),
+      smile,
+      smile * 0.9,
+      0.16 * wave(4, 0.1),
+      0.12 * wave(3, 0.45),
+      0.14 * wave(3, 0.6),
+      0.08 * wave(4),
+      0.08 * wave(2),
+      0.12 * wave(3, 1.5),
+      0.15 * wave(4),
+      0.17 * wave(4, 0.3),
+      0.18 * wave(3, 0.7),
+      0.16 * wave(3, 0.85),
+    ];
+    channels.forEach(
+      (v, c) => (samples[4 * (335 * (c >> 2) + i) + (c % 4)] = Math.round(Math.min(1, v) * 255)),
+    );
+  }
+  const map = new T.DataTexture(samples, 335, 4);
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
   return map;
@@ -127,6 +156,14 @@ export const complexion = `
   diffuseColor.rgb*=mix(vec3(1.),pigment,coverage*.93);
   diffuseColor.rgb*=vec3(1.+.065*cheek,1.-.035*cheek,1.-.025*cheek);
   diffuseColor.rgb*=1.+(detail.r-.5)*.16+(detail.g-.5)*.075-detail.b*.12;
+  // Warm cheeks, shaded eye sockets, a subtle lip edge and jaw occlusion.
+  float socket=length(vec2((side-.033)*.71,h-1.621));
+  float lip=smoothstep(.009,.0+0.010,.010-abs(h-1.539+.1*side));
+  float mouth=1.-smoothstep(.009,.026,side);
+  float jawShade=smoothstep(1.50,1.56,h);
+  diffuseColor.rgb*=.83+.17*jawShade;
+  diffuseColor.rgb*=1.-.21*(1.-smoothstep(.009,.022,socket));
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.76,.48,.49),lip*mouth);
   float brow=1.-smoothstep(.001,.005,abs(h-1.643+.36*abs(side-.034)));
   diffuseColor.rgb*=1.-.69*brow*smoothstep(.009,.022,side)*(1.-smoothstep(.043,.063,side));
 `;

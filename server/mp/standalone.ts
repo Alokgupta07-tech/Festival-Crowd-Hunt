@@ -26,13 +26,23 @@ const MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.glb': 'model/gltf-binary',
+  '.hdr': 'application/octet-stream',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
   '.woff2': 'font/woff2',
   '.map': 'application/json; charset=utf-8',
 };
 
+import { API_PATH, leaderboardMiddleware } from '../leaderboard/localApi.ts';
+import { FileStore } from '../leaderboard/fileStore.ts';
+import { MemoryStore } from '../leaderboard/store.ts';
+const boardPath = process.env.HUNT_BOARD_FILE || 'data/times.json';
+const board = leaderboardMiddleware({
+  store: boardPath === ':memory:' ? new MemoryStore() : new FileStore(resolve(boardPath)),
+});
 const cfg = envAuthConfig();
 const server = createServer((req, res) => void route(req, res));
 const mp = attachMultiplayer(server, process.env, { auth: cfg });
@@ -40,7 +50,9 @@ const mp = attachMultiplayer(server, process.env, { auth: cfg });
 async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
 
-  if (url.pathname === '/api/mp/config' && (req.method === 'GET' || req.method === 'HEAD')) return mpConfig(cfg, res);
+  if (url.pathname === API_PATH) return board(req, res, () => res.writeHead(404).end());
+  if (url.pathname === '/api/mp/config' && (req.method === 'GET' || req.method === 'HEAD'))
+    return mpConfig(cfg, res);
   if (url.pathname === '/api/mp/guest' && req.method === 'POST') return mpGuest(cfg, req, res, process.env);
   if (url.pathname === '/healthz') {
     res.setHeader('x-game-commit', process.env['RENDER_GIT_COMMIT'] ?? 'local');
@@ -50,7 +62,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   }
 
   /* static files, with a small set of headers the game needs */
-  let target = normalize(join(ROOT, decodeURIComponent(url.pathname)));
+  let target: string;
+  try {
+    target = normalize(join(ROOT, decodeURIComponent(url.pathname)));
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
   if (!target.startsWith(ROOT + sep) && target !== ROOT) {
     res.writeHead(403).end('forbidden');
     return;
@@ -80,7 +98,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'self'",
-      'frame-ancestors \'none\'',
+      "frame-ancestors 'none'",
     ].join('; '),
   };
   /* hashed asset names can be cached forever; html must not be */

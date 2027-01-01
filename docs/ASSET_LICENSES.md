@@ -8,7 +8,7 @@
 |[Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) • paving.jpg|Poly Haven CC0|1024 × 1024 ground albedo|586 KB transfer, about 5.3 MiB decoded with mipmaps|
 |Plaza architecture, shadows and lanterns • scene.ts|Project code under repository license|Procedural instanced meshes and 128 px gradients|Shared geometry by shape and material|
 |[Light skin female freckles](https://static.makehumancommunity.org/assets/assetpacks/skins01.html) • freckles.jpg|MargaretToigo, CC0 collection|640 × 896 face crop aligned to the second UV set|Shared diffuse texture|
-|[Face Cap sample](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/facecap.glb) • performance.json|[Provided by the Face Cap creator](https://github.com/mrdoob/three.js/pull/22514) to [Three.js](THREE-LICENSE.txt). No separate sample license identified.|16 recorded facial weights, no source mesh or audio|335 frames at 30 Hz, shared RGBA texture|
+|Idle expressions • appearance.ts|Project code|16 procedural weights for blink, mouth and brow movement|335 frames at 30 Hz, shared RGBA texture|
 |Skin texture and expressions • appearance.ts|Project code under repository license|Seeded 512 × 512 RGBA map for pigment, pore and freckle details. Animated eye and mouth regions in bind coordinates.|One shared texture, about 1.33 MiB including mipmaps|
 |Mask, tailoring and player poses • mask.ts, scene.ts, motion.ts|Project code under repository license|Brass eye rims fitted to the existing head, shader trim and procedural joint animation|128 triangles per visible mask, shared geometry. Only player and exposed rival sample shoe contact.|
 
@@ -22,4 +22,12 @@ Download the linked MakeHuman base.obj. From the project root run `python3 scrip
 
 Extract the young_lightskinned_female_diffuse_freckles.png image from the toigo_light_skin_female_freckles folder in the [CC0 archive](https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip). Run `convert young_lightskinned_female_diffuse_freckles.png -crop 640x896+1408+640 +repage -quality 94 src/royale/freckles.jpg` with ImageMagick.
 
-Download the linked facecap.glb and run `node scripts/extract-face.mjs /path/to/facecap.glb`. The script checks the source hash before writing the performance.
+The face animation texture is generated at runtime. The Lantern Run display fonts are Bebas Neue, Inter and DM Mono. Their OFL notices are included in src/lantern/fonts and in the standalone build.
+
+## Monsoon build
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+- [CMU Graphics Lab subject 2](https://mocap.cs.cmu.edu/search.php?subjectnumber=2) trials 01, 03, 04 and 05 supply walking, running, jumping and striking joint motion. BVH conversion by Bruce Hahne via [the CMU BVH mirror](https://github.com/una-dinosauria/cmu-mocap/tree/master/data/002). See motion/READMEFIRST.txt for the conversion notes. The game extracts selected joint angles, resamples and blends them into the original rig. Body orientation, jump trajectory and ground contacts are simulated.
+- Additional [Poly Haven CC0](https://polyhaven.com/license) textures under src/royale/maps are [Brown Brick 02](https://polyhaven.com/a/brown_brick_02), [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) OpenGL normal map, [Plastered Wall](https://polyhaven.com/a/plastered_wall), [Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) and [Wood Table 001](https://polyhaven.com/a/wood_table_001). These are 1K JPEGs.
+- The helmet, utility rig, electric scooter, weather, lantern debris and furnishings are generated in this project. Crowd triangle lists are derived from guest.glb with the Three.js meshoptimizer utility. The sounds use runtime synthesis.

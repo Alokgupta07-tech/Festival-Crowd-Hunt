@@ -24,3 +24,9 @@ coverage/
 .*/
 !.github/
 dist-server/
+
+# Standalone build products and Android signing material
+/local/
+*.idsig
+*.jks
+*.keystore

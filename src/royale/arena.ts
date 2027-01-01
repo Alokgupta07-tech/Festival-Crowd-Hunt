@@ -18,19 +18,30 @@ export function armament(root: T.Group) {
     mag = part(0.06, 0.17, 0.1, -0.11, 0.09),
     scope = part(0.058, 0.06, 0.22, 0.079, 0.01, trim);
   const grip = part(0.05, 0.16, 0.05, -0.09, 0.21, trim);
+  for (let i = 0; i < 6; i++) part(0.094, 0.036, 0.009, 0.026, -0.12 + i * 0.022, trim);
+  const muzzle = part(0.058, 0.053, 0.054, 0.014, 0.17, metal);
+  part(0.028, 0.018, 0.029, 0.056, 0.124, trim);
+  const flash = new T.Mesh(new T.OctahedronGeometry(0.079), new T.MeshBasicMaterial({ color: 0xffdb86 }));
+  weapon.add(flash);
   weapon.position.set(-0.12, 1.26, 0.45);
   root.add(weapon);
   weapon.visible = false;
-  return (gun: Gun | null, recoil = 0, height = 0, slope = 0, reload = false, mods: string[] = []) => {
+  return (gun: Gun | null, recoil = 0, height = 0, slope = 0, reload = false, mods: string[] = [],lean=0,prone=false) => {
     weapon.visible = !!gun;
+    flash.visible = recoil > 0.085;
+    flash.position.set(0, 0, gun === 'Pistol' ? 0.22 : 0.55);
+    flash.scale.set(1, 1, 1.9);
+    muzzle.visible = gun === 'Pistol';
     barrel.visible = mag.visible = gun !== 'Pistol';
     scope.visible = gun === 'Marksman' || mods.includes('Sight');
     mag.scale.y = mods.includes('Magazine') ? 1.5 : 1;
     barrel.scale.z = mods.includes('Muzzle') ? 1.5 : 1;
     grip.visible = mods.includes('Grip');
+    weapon.position.x=-.12-lean*.19;
+    weapon.rotation.z=lean*.19;
     weapon.position.y = height + (reload ? 1.06 : 1.26);
     weapon.rotation.x = reload ? 0.68 : -recoil - Math.atan(slope);
-    weapon.position.z = 0.45 - recoil * 0.28;
+    weapon.position.z = (prone?1.17:0.45) - recoil * 0.28;
     weapon.scale.z = gun === 'SMG' ? 0.74 : gun === 'Marksman' ? 1.3 : 1;
   };
 }

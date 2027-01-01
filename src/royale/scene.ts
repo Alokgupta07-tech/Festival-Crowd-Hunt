@@ -1,3 +1,13 @@
+import {procession} from './procession';
+import {FrameBudget,FrameStats,interpolate} from './frame-budget';
+import lod from './lod.json';
+import { renderScooter } from '../lantern/ride';
+import { monsoon } from '../lantern/monsoon';
+import { quarter } from './quarter';
+import { walkable } from '../lantern/market';
+import { nightMarket } from './night';
+import { outfit } from './costume';
+import type { LanternRun } from '../lantern/run';
 import { cityScene } from './city';
 import { openCity, type Body } from '../../shared/royale';
 import freckles from './freckles.jpg';
@@ -49,13 +59,13 @@ function radial(glow: boolean) {
   return new T.CanvasTexture(canvas);
 }
 
-function plaza(scene: T.Scene) {
+function plaza(scene: T.Scene, solo: boolean) {
   const rng = createRng('gala');
   const batches = new Map<T.BufferGeometry, { matrix: T.Matrix4; color: T.Color }[]>();
   const cube = new T.BoxGeometry(),
-    ball = new T.SphereGeometry(0.5, 10, 8),
+    ball = new T.IcosahedronGeometry(.54,0),
     roof = new T.ConeGeometry(0.71, 1, 4).rotateY(Math.PI / 4);
-  const lamp = new T.SphereGeometry(0.5, 10, 8);
+  const lamp = new T.SphereGeometry(.5,6,4);
   function piece(
     x: number,
     y: number,
@@ -121,7 +131,8 @@ function plaza(scene: T.Scene) {
     }
   }
   for (const [i, { x, z }] of stalls.entries()) {
-    const fabric = [0x981930, 0x174747, 0xcc7724][i % 3];
+    if (solo && z === -3) continue;
+    const fabric = [0x852434, 0x144348, 0x8f5029][i % 3];
     piece(x, 3.23, z, 3.7, 1.6, 4.6, fabric, roof);
     piece(x, 4.12, z, 0.24, 0.38, 0.24, gold, ball);
     piece(x, 0.49, z, 3.3, 0.98, 4, 0x633329);
@@ -143,12 +154,7 @@ function plaza(scene: T.Scene) {
         );
     }
   }
-  const glow = new T.SpriteMaterial({
-    map: radial(true),
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-  });
+  const lights:number[]=[];
   for (let z = -18; z <= 18; z += 6) {
     for (let i = -18; i <= 18; i++) {
       const x = i * 0.72,
@@ -158,13 +164,20 @@ function plaza(scene: T.Scene) {
         piece(x, y - 0.24, z, 0.04, 0.48, 0.04, dark);
         piece(x, y - 0.55, z, 0.38, 0.55, 0.38, i % 2 ? 0xff8035 : 0xffdda0, lamp);
         piece(x, y - 0.85, z, 0.15, 0.12, 0.15, gold);
-        const halo = new T.Sprite(glow);
-        halo.position.set(x, y - 0.55, z);
-        halo.scale.setScalar(2.5);
-        scene.add(halo);
+        lights.push(x,y-.55,z);
       } else piece(x, y - 0.21, z, 0.4, 0.5, 0.025, i % 2 ? gold : 0xb91c35, roof, Math.PI);
     }
   }
+  // A single billboard batch for all lamp halos.
+  const halos=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1.89,1.89) as unknown as T.InstancedBufferGeometry);
+  halos.setAttribute('centerWS',new T.InstancedBufferAttribute(new Float32Array(lights),3));
+  halos.instanceCount=lights.length/3;
+  const lanternGlow=new T.Mesh(halos,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`attribute vec3 centerWS;varying vec2 pos;
+    void main(){pos=uv-.5;vec4 view=viewMatrix*vec4(centerWS,1.);view.xy+=position.xy;gl_Position=projectionMatrix*view;}`,
+    fragmentShader:`varying vec2 pos;void main(){float t=max(0.,1.-dot(pos,pos)*4.);gl_FragColor=vec4(1.,.6,.24,.18*t*t*t*t);}`
+  }));lanternGlow.frustumCulled=false;scene.add(lanternGlow);
   // Raised stage, fluted pillars and concentric gold hoops beyond the north rail.
   piece(0, 0.6, -22, 11, 1.2, 5, dark);
   for (let j = -3; j <= 3; j++) {
@@ -187,7 +200,7 @@ function plaza(scene: T.Scene) {
   for (const [geometry, list] of batches) {
     const batch = new T.InstancedMesh(
       geometry,
-      geometry === lamp ? new T.MeshBasicMaterial() : new T.MeshStandardMaterial(),
+      geometry === lamp ? new T.MeshBasicMaterial() : new T.MeshLambertMaterial(),
       list.length,
     );
     list.forEach(({ matrix, color }, i) => {
@@ -199,8 +212,12 @@ function plaza(scene: T.Scene) {
   }
 }
 
-export async function createScene() {
-  const renderer = new T.WebGLRenderer({ canvas: document.querySelector('canvas')!, antialias: false });
+export async function createScene(solo = false) {
+  const renderer = new T.WebGLRenderer({
+    canvas: document.querySelector('canvas')!,
+    antialias: !matchMedia('(pointer: coarse)').matches,
+    powerPreference: 'high-performance',
+  });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(53, 1, 0.05, 220);
@@ -223,7 +240,7 @@ export async function createScene() {
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24 });
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.bias = -0.0006;
-  scene.add(sun, new T.HemisphereLight(0xffefef, 0x81627c, 1.95));
+  scene.add(sun, new T.HemisphereLight(0xcfdeff, 0x885564, 1.48));
   paving.wrapS = paving.wrapT = T.RepeatWrapping;
   paving.repeat.set(54, 54);
   paving.colorSpace = T.SRGBColorSpace;
@@ -235,8 +252,12 @@ export async function createScene() {
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
-  const city = cityScene(scene);
-  plaza(scene);
+  const city = solo ? () => null : cityScene(scene);
+  const vehicle = solo ? renderScooter(scene,camera) : undefined;
+  const storm = solo ? monsoon(scene) : undefined;
+  const night = nightMarket(scene, ground, paving, sun, solo);
+  plaza(scene, solo);
+  await quarter(scene, ground, solo);
   const shadowMat = new T.MeshBasicMaterial({ map: radial(false), transparent: true, depthWrite: false });
   const suit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 });
   const capture = { value: captureMap() };
@@ -274,13 +295,24 @@ export async function createScene() {
         if (h<0.816 || (front && side<0.007) || (front && h>1.02 && mod(h,0.066)<0.008 && side<0.093))
           diffuseColor.rgb=trim;
       } else if (garment.w > 5.5) {
-        float r=length(vec2(side-0.0325,h-1.618));
-        if (r<.007) diffuseColor.rgb=mix(vec3(.09,.046,.019),vec3(.006),1.-smoothstep(.002,.004,r));
+        vec2 pupil=vec2(side-.0325,h-1.618);
+        float r=length(pupil);
+        diffuseColor.rgb*=.65+.35*smoothstep(.0,.006,1.625-h);
+        if(r<.007){
+          vec3 iris=vec3(.115,.059,.026)*(.86+.14*sin(atan(pupil.y,pupil.x)*26.));
+          diffuseColor.rgb=mix(vec3(.004),iris,smoothstep(.002,.003,r)*(1.-smoothstep(.005,.007,r)));
+        }
         if(length(vec2(side-.0305,h-1.62))<.0012) diffuseColor.rgb=vec3(.94);
       } else if (garment.w > 4.5 && abs(h-0.81)<0.006) diffuseColor.rgb=trim;
       else if (garment.w > 3.5 && h<0.024) diffuseColor.rgb*=0.35;
       else if (garment.w > 2.5 && garment.w<3.5 && front) {
         ${complexion}
+      }
+      if(garment.w<2.5 || garment.w>6.5 || (garment.w>4.5&&garment.w<5.5)){
+        float fold=sin(h*103.+side*32.+sin(garment.z*53.))*cos(h*53.-side*29.);
+        float seam=smoothstep(.74,.99,cos((side+garment.z*.08)*68.));
+        diffuseColor.rgb*=.74+.27*detail.b+.26*detail.r+.10*fold-.095*seam;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.21,.72,.07))),.18);
       }`,
       );
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -288,6 +320,13 @@ export async function createScene() {
       `#include <normal_fragment_maps>
       // Fade pore relief at grazing angles and as the texture minifies.
       vec2 slope=vec2(dFdx(detail.g),dFdy(detail.g));
+      float crease=sin(garment.y*93.+garment.x*18.+garment.z*37.);
+      vec2 fabricSlope=vec2(dFdx(crease),dFdy(crease));
+      if(garment.w<2.5 || garment.w>6.5 || (garment.w>4.5 && garment.w<5.5)){
+        float joint=max(exp(-13.*abs(garment.y-.48)),exp(-12.*abs(garment.y-1.01)));
+        normal=normalize(normal-vec3(fabricSlope*(.018+.065*joint),0.));
+        diffuseColor.rgb*=.88+.12*smoothstep(.0,.12,abs(garment.y-.91));
+      }
       float facing=max(0.,normal.z);
       if(garment.w>2.5 && garment.w<3.5) {
         normal=normalize(normal-vec3(slope*.23*facing,0.));
@@ -349,6 +388,12 @@ export async function createScene() {
           x *= 1 + hem * [-0.025, 0.035, -0.058][cut];
           z *= 1 + hem * [0, 0.02, -0.03][cut];
         }
+        if (part === 2 || part === 5 || part === 1) {
+          const section = part === 2 ? 0.47 : part === 5 ? 1.09 : 1.04;
+          const fold = 0.0045 * Math.sin(107 * y + 23 * x + z * 32) * Math.exp(-Math.abs(y - section) * 6);
+          z += Math.sign(z) * fold;
+          x += Math.sign(x) * fold * 0.42;
+        }
         const [width, depth] = proportions(part, x, y, build);
         x = width;
         z *= depth;
@@ -362,8 +407,14 @@ export async function createScene() {
       geo.computeVertexNormals();
     };
   }
+  // Each guest keeps the same deformed vertices, wardrobe and skeleton. Switch
+  // only the shared triangle list and shading path as their screen size drops.
+  const middleIndex=new T.Uint16BufferAttribute(lod.near,1);
+  const farIndex=new T.Uint16BufferAttribute(lod.far,1);
+  const distantSuit=new T.MeshLambertMaterial({vertexColors:true});
+  let helmet=false;
   let sequence = 0;
-  function actor(player = false) {
+  function actor(player = false, role = '') {
     const root = new T.Group(),
       body = clone(rig.scene);
 
@@ -378,9 +429,12 @@ export async function createScene() {
     mesh.skeleton.pose();
     body.updateMatrixWorld(true);
     const mask = fitMask(mesh);
-    const animate = playerMotion(mesh, !player);
-    const hair = hairFor(mesh, player);
+    if (role) mask.removeFromParent();
+    const costume = role ? outfit(mesh, role === 'watch') : undefined;
+    const animate = playerMotion(mesh, !player,player?0:sequence*2.4);
+    const hair = hairFor(mesh, player && (!role||role==='courier'), !!role);
     const dress = tailor(mesh, hair.style, sequence++ * 1.371);
+    const full=mesh.geometry.index!;
     let prevHeight = 0;
     const shade = new T.Mesh(new T.PlaneGeometry(1.6, 1.1), shadowMat);
     shade.rotation.x = -Math.PI / 2;
@@ -409,11 +463,23 @@ export async function createScene() {
         speed = 0,
         dt = 1 / 60,
       ) {
+        mesh.geometry.setIndex(full);
         dress(p);
+        if(!player){
+          const d=(p.x-camera.position.x)**2+(p.z-camera.position.z)**2;
+          const far=d>[19,46,90][quality];
+          const near=d<[1.1,6,18][quality];
+          mesh.geometry.setIndex(far?farIndex:near?full:middleIndex);
+          mesh.material=far?distantSuit:suit;
+          hair.detail(near||quality===2&&!far);
+        }
+        if(role==='courier'&&mode==='play'&&quality===0)mesh.geometry.setIndex(middleIndex);
+        if(role==='courier')hair.expose(!helmet,mode!=='play'||quality===2);
+        costume?.(time,speed,role!=='courier'||helmet);
         const prevYaw = root.rotation.y;
         const reset = first;
         if (player) {
-          const alpha = first ? 1 : 1 - Math.exp(-dt * 24);
+          const alpha = first||run ? 1 : 1 - Math.exp(-dt * 24);
           root.position.x += (p.x - root.position.x) * alpha;
           root.position.z += (p.z - root.position.z) * alpha;
           root.rotation.y = first ? p.yaw : turnTowards(root.rotation.y, p.yaw, dt);
@@ -421,7 +487,7 @@ export async function createScene() {
           tilt = T.MathUtils.damp(tilt, prone ? 1 : 0, 8, dt);
           const age = time - (p.motionAt ?? -100) / hz;
           const roll = p.motion === 'roll' && age >= 0 && age < 0.5 ? age * 4 * Math.PI : 0;
-          body.rotation.x = tilt * 1.5 + roll;
+          body.rotation.x = tilt * 1.52 + roll;
           body.position.z = -0.82 * Math.sin(body.rotation.x);
           body.position.y =
             (p.floor ?? 0) +
@@ -430,12 +496,13 @@ export async function createScene() {
             tilt * (p.swim ? (p.dive ? -0.54 : -0.06) : 0.19) +
             0.64 * (1 - Math.cos(roll));
           shade.position.y = (p.floor ?? 0) + 0.013;
-          shade.scale.setScalar(1 / (1 + y * 0.5));
+          const contact=1/(1+y*.5);
+          shade.scale.set(contact*(1-.25*tilt),contact*(1+1.15*tilt),1);
           first = false;
         } else {
           root.position.set(p.x, 0, p.z);
           root.rotation.y = p.yaw;
-          body.position.y = animate(speed, 0, dt, time);
+          body.position.y = animate(speed, 0, dt, time,false,false,role?p:undefined);
         }
         const delta = root.rotation.y - prevYaw;
         hair.update(
@@ -451,12 +518,21 @@ export async function createScene() {
       },
     };
   }
+  const distant=solo?procession(scene,rig.scene,shadowMat,textile):undefined;
+  const frustum=new T.Frustum(),clip=new T.Matrix4(),volume=new T.Sphere(new T.Vector3(),1.21);
   const people = Array.from({ length: visitors }, () => actor()),
-    hero = actor(true),
+    hero = actor(true, solo ? 'courier' : ''),
     other = actor(true);
-  const arena = surroundings(scene);
+  const arena = solo ? () => {} : surroundings(scene);
+  const patrols = solo ? Array.from({ length: 4 }, () => actor(false, 'watch')) : [];
+  let run: LanternRun | undefined;
+  let steer = 0,
+    bob = 0,
+    shoulderNow = 0,
+    crouchNow = 0;
+  let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const opponents: ReturnType<typeof actor>[] = [];
-  const ghosts = Array.from({ length: 12 }, () => actor());
+  const ghosts = Array.from({ length: solo ? 0 : 12 }, () => actor());
   let zoomed = false,
     side = 1,
     baseFov = 65,
@@ -471,8 +547,8 @@ export async function createScene() {
     step(f.self, { ...k, tag: false, blend: false }, f.tick, f.seed, -1, 0, f.battle.city);
   }
 
-  const studioLight = new T.PointLight(0xffe6cc, 4.2, 3.6);
-  studioLight.position.set(-0.65, 2.15, 5.4);
+  const studioLight = new T.PointLight(0xffcb94, 5.1, 3.6);
+  studioLight.position.set(-0.57, 2.08, 5.03);
   studioLight.visible = false;
   scene.add(studioLight);
   let portrait = false;
@@ -485,34 +561,31 @@ export async function createScene() {
     look: Look = { shirt: 'coral', pants: 'ink' };
   // Keep the interface at native resolution. Scale only the 3D drawing buffer,
   // and require a longer stable period before raising the detail again.
-  let scaleFactor = 1,
-    lateFrames = 0,
-    stableFrames = 0;
-  function adapt(ms: number) {
-    if (document.hidden || mode !== 'play') return;
-    lateFrames = ms > 55 ? lateFrames + 1 : 0;
-    stableFrames = ms < 38 ? stableFrames + 1 : 0;
-    const next =
-      lateFrames >= 5
-        ? Math.max(0.64, scaleFactor - 0.12)
-        : stableFrames >= 120
-          ? Math.min(1, scaleFactor + 0.12)
-          : scaleFactor;
-    if (next !== scaleFactor) {
-      scaleFactor = next;
-      lateFrames = stableFrames = 0;
-      resize();
-    }
+  const pace=new FrameBudget(),stats=new FrameStats();
+  let previous:Body|undefined;
+  let oldGuards:Body[]=[],newGuards:Body[]=[];
+  let lastSpin=0,spin=0;
+  let paused=false;
+  function adapt(ms:number){
+    if(document.hidden||mode!=='play')return;
+    if(pace.sample(ms,quality===0?.64:.76))resize()
   }
   function resize() {
+    const areaLimit=Math.sqrt([500000,940000,1800000][quality]/Math.max(1,innerWidth*innerHeight))
     renderer.setPixelRatio(
-      (mode === 'play' ? scaleFactor : 1) *
-        Math.min(devicePixelRatio, [mode === 'studio' ? 1 : 0.55, 1.15, 1.75][quality]),
+      (mode === 'play' ? pace.scale : 1) *
+        Math.min(areaLimit,devicePixelRatio, [mode === 'studio'||(solo&&mode==='home') ? 1.12 : 0.86, 1.15, 1.65][quality]),
     );
     renderer.setSize(innerWidth, innerHeight, false);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.shadowMap.enabled = quality === 2;
+    for(const map of [paving,ground.material.normalMap]){
+      if(!map)continue;
+      const samples=[1,2,4][quality];
+      if(map.anisotropy!==samples){map.anisotropy=samples;map.needsUpdate=true}
+    }
+    renderer.shadowMap.type = T.PCFShadowMap;
     scene.environment = quality === 2 ? env : null;
   }
   resize();
@@ -522,6 +595,8 @@ export async function createScene() {
   let last = performance.now();
   const gl = renderer.getContext();
   if (!(gl instanceof WebGL2RenderingContext)) throw Error('WebGL 2 is required.');
+  let rendered = 0;
+  let onFrame:((time:number)=>void)|undefined;
   let fence: WebGLSync | null = null;
   renderer.setAnimationLoop((now) => {
     if (fence) {
@@ -529,30 +604,61 @@ export async function createScene() {
       gl.deleteSync(fence);
       fence = null;
     }
-    if (now - last < (quality === 0 ? 31 : 15)) return;
+    if(document.hidden||paused)return;
+    // No 60 Hz requirement for the idle title tableau.
+    if(solo&&mode==='home'&&now-last<32)return;
+    if(!pace.ready(now))return;
+    if(mode==="play")stats.record(now-last);
     adapt(now - last);
-    const dt = Math.min(0.12, (now - last) / 1000);
+    const dt = Math.max(.001, Math.min(0.12, (now - last) / 1000));
     last = now;
-    const t = now / 1000,
-      f = frame;
+    const t=now/1000;
+    const tween=Math.max(0,Math.min(1,(now-stamp)*hz/1000));
+    const f=run&&frame&&previous&&frame.self.cover===previous.cover?
+      {...frame,self:interpolate(previous,frame.self,tween)}:frame;
+    const tick = f ? Math.max(0,f.tick + tween - (run?1:0)) : t*hz;
     elapsed.value = t;
-    const tick = f ? f.tick + Math.max(0, Math.min(1, ((now - stamp) * hz) / 1000)) : t * hz;
+    vehicle?.(run?.scooter,run?.scooter.mounted?f?.self:undefined,lastSpin+(spin-lastSpin)*tween);
+    night(reduced ? 0 : t, run?.rain ?? 0);
+    storm?.(run, reduced, quality,tick/hz);
+    patrols.forEach((a, i) => {
+      const g = run&&newGuards[i]?interpolate(oldGuards[i],newGuards[i],tween):undefined;
+      a.root.visible = !!g;
+      if (g) {
+        const stunned = run!.tick < run!.stunned[i];
+        a.root.rotation.x=T.MathUtils.damp(a.root.rotation.x,stunned?-.19:0,13,dt);
+        a.show(g, tick / hz, 0, g.speed, dt);
+      }
+    });
+
     arena(f);
     const b = f?.battle;
     const crowd = b ? zone(tick, b.city, b.playlist).crowd : visitors;
-    const close = city(f, tick, Math.round([12, 28, 48][quality] * scaleFactor ** 2));
-    const passable = b ? (x: number, z: number, r: number) => openCity(x, z, r, f?.self.floor) : free;
+    const close = city(f, tick, Math.round([12, 28, 48][quality] * pace.scale ** 2));
+    const passable = b
+      ? (x: number, z: number, r: number) => openCity(x, z, r, f?.self.floor)
+      : run
+        ? walkable
+        : free;
     const eyeHeight = (p: Body) =>
       p.swim ? 0.65 : p.stance === 'stand' ? 1.24 : p.stance === 'crouch' ? 0.9 : 0.38;
     const rise = (p: Body) => p.floor + eyeHeight(p) - 1.24;
 
     hero.arm?.(
-      b?.weapon ?? null,
-      b && tick - b.shot < 3 ? 0.22 : 0,
+      b?.weapon ??
+        (run &&
+        !run.scooter.mounted &&
+        (run.aiming || run.reloadAt || run.tick - run.hero.firedAt < 16) &&
+        run.hero.motion !== 'melee'
+          ? 'Pistol'
+          : null),
+      run?.recoil ? run.recoil * 0.2 : b && tick - b.shot < 3 ? 0.22 : 0,
       f ? f.self.y + rise(f.self) : 0,
       -pitch,
-      !!b?.reloading,
+      !!b?.reloading || !!run?.reloadAt,
       b?.fittings,
+      run ? f?.self.lean : 0,
+      run && f?.self.stance==="prone",
     );
     const decoys = b?.effects.filter((e) => e.kind === 'decoy') ?? [];
     ghosts.forEach((g, i) => {
@@ -562,21 +668,14 @@ export async function createScene() {
     });
     for (const a of opponents) if (a) a.root.visible = false;
     for (const q of b?.others ?? []) {
-      const a = (opponents[q.index] ??= actor(true)),
+      const a = (opponents[q.index] ??= actor(true, 'remote')),
         p = q.body;
-      const old = a.root.position;
-      const k = old.distanceToSquared(new T.Vector3(p.x, 0, p.z)) > 2 ? 1 : 1 - Math.exp(-dt * 24);
+      if (a.root.position.distanceToSquared(new T.Vector3(p.x, 0, p.z)) > 2) a.reset();
       a.root.visible = true;
       a.arm(q.weapon, 0, p.y + rise(p));
-      a.show(
-        { ...p, x: old.x + (p.x - old.x) * k, z: old.z + (p.z - old.z) * k },
-        tick / hz,
-        p.y,
-        p.speed,
-        dt,
-      );
+      a.show(p, tick / hz, p.y, p.speed, dt);
     }
-    const fov =
+    const desiredFov =
       zoomed && b
         ? b.bag[b.slot].gun === 'Marksman'
           ? 19
@@ -584,56 +683,85 @@ export async function createScene() {
             ? 24
             : 34
         : b
-          ? baseFov + (f!.self.speed > 5 ? 6 : 0)
-          : 53;
+          ? baseFov + (!reduced && f!.self.speed > 5 ? 5 : 0)
+          : run
+            ? run.aiming
+              ? 43
+              : (innerWidth < innerHeight ? 71 : 61) + (!reduced && run.hero.speed > 5 ? 5 : 0)
+            : solo
+              ? 42
+              : 53;
+    const fov =
+      Math.abs(camera.fov - desiredFov) < 0.025 || reduced
+        ? desiredFov
+        : T.MathUtils.damp(camera.fov, desiredFov, 16, dt);
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    people.forEach((a, i) => {
-      const id = close ? close[i] : i;
-      if (id === undefined) {
-        a.root.visible = false;
-        return;
-      }
-      const p = visitor(id, tick, f?.seed ?? 42);
-      a.root.visible =
-        id < crowd &&
-        (!!close ||
-          f?.self.cover === id ||
-          quality !== 0 ||
-          Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14);
-      if (a.root.visible) {
-        const prev = visitor(id, tick - 1, f?.seed ?? 42);
-        a.show(p, tick / hz + id * 0.35, 0, Math.hypot(p.x - prev.x, p.z - prev.z) * hz, dt);
-      }
-    });
     if (!other.root.visible) other.reset();
     other.root.visible = !!f?.rival;
     hero.root.visible = !f || f.self.cover < 0;
     if (f) {
       const p = f.self,
         r = f.rival;
-      target.lerp(new T.Vector3(p.x, p.y, p.z), 1 - Math.exp(-dt * 22));
+      if(run)target.set(p.x,p.y,p.z);else target.lerp(eye.set(p.x,p.y,p.z),1-Math.exp(-dt*22));
       // Keep the original visitor and their exact gait visible during cover.
-      if (hero.root.visible) hero.show(p, b ? tick / hz : t, target.y, p.speed, dt);
+      if (hero.root.visible)
+        hero.show(
+          p,
+          b || run ? tick / hz : t,
+          target.y + (run?.scooter.mounted ? 0.2 : 0),
+          run?.scooter.mounted ? 0 : p.speed,
+          dt,
+        );
       else hero.reset();
       if (r) other.show(r, t, r.y, r.speed, dt);
       const sx = Math.sin(yaw),
         sz = Math.cos(yaw);
       let arm = 0.22;
       while (
-        arm < (zoomed ? 1.2 : b ? 2.6 : 3.65) &&
+        arm < (zoomed ? 1.2 : b ? 2.6 : run?.aiming ? 1.9 : run ? 2.96 : 3.65) &&
         passable(target.x + sx * (arm + 0.1), target.z + sz * (arm + 0.1), 0.12)
       )
         arm += 0.1;
-      armLength = Math.min(arm, armLength + dt * 14);
+      // Keep a short collision stop but ease the zoom on a clear sight line.
+      if(run?.aiming && arm>=1.9 && passable(target.x+sx*armLength,target.z+sz*armLength,.12))
+        armLength=T.MathUtils.damp(armLength,arm,17,dt);
+      else armLength = Math.min(arm, armLength + dt * 10);
       arm = armLength;
       camera.position.set(target.x + sx * arm, target.y + 1.64 + pitch * arm, target.z + sz * arm);
       camera.lookAt(target.x - sx * 2, target.y + 1.42 - pitch * 2, target.z - sz * 2);
       if (b?.flight && p.y > 0) {
         camera.position.set(target.x + sx * 6, target.y + 5.3, target.z + sz * 6);
         camera.lookAt(target.x, target.y + 0.6, target.z);
+      } else if (run) {
+        const crouched = p.stance === 'crouch';
+        const low=p.stance==='prone';
+        crouchNow = T.MathUtils.damp(crouchNow, low ? .96 : crouched ? 0.39 : 0, 13, dt);
+        shoulderNow = T.MathUtils.damp(shoulderNow, (p.lean || side) * (innerWidth < innerHeight ? 0.28 : run.aiming?.39:.54)+p.lean*.28, 16, dt);
+        steer += dt * p.speed * 5;
+        bob = T.MathUtils.damp(
+          bob,
+          reduced || p.y > 0 || p.cover >= 0 ? 0 : 0.018 * Math.min(1, p.speed / 4) * Math.sin(steer),
+          14,
+          dt,
+        );
+        const shoulder = passable(
+          camera.position.x + sz * shoulderNow,
+          camera.position.z - sx * shoulderNow,
+          0.16,
+        )
+          ? shoulderNow
+          : 0;
+        camera.position.x += sz * shoulder;
+        camera.position.z -= sx * shoulder;
+        camera.position.y = target.y + 1.57 - crouchNow + pitch * arm + bob;
+        camera.lookAt(
+          target.x - sx * 5 +sz*p.lean*.19,
+          target.y + 1.24 - crouchNow - pitch * 5 + (reduced ? 0 : run.recoil * 0.38),
+          target.z - sz * 5 -sx*p.lean*.19,
+        );
       } else if (b) {
         const shoulder = side * (zoomed ? 0.29 : 0.53) + p.lean * 0.24;
         if (passable(camera.position.x + sz * shoulder, camera.position.z - sx * shoulder, 0.06)) {
@@ -647,13 +775,22 @@ export async function createScene() {
       const edit = mode === 'studio',
         mobile = innerWidth < 740;
       hero.show(
-        { ...look, x: 0, z: 4, yaw: edit ? yaw + Math.sin(t * 0.5) * 0.45 : Math.PI - 0.36 },
+        {
+          ...look,
+          x: 0,
+          z: 4,
+          yaw: edit ? yaw + Math.sin(t * 0.5) * 0.45 : -0.47 + (reduced ? 0 : Math.sin(t * 0.35) * 0.11),
+        },
         t,
         0,
         0,
         dt,
       );
-      if (edit) {
+      if (solo) {
+        const tall = innerWidth / innerHeight < 0.95;
+        camera.position.set(0.04, 1.51, tall ? 5.75 : 5.19);
+        camera.lookAt(tall ? -0.03 : -camera.aspect * 0.215, tall ? 1.16 : 1.376, 4);
+      } else if (edit) {
         if (portrait) {
           camera.position.set(0, 1.61, mobile ? 5.44 : 4.94);
           camera.lookAt(mobile ? 0 : -camera.aspect * 0.18, mobile ? 1.22 : 1.51, 4);
@@ -667,11 +804,78 @@ export async function createScene() {
         camera.lookAt(-camera.aspect * 0.98, 1.22, 3);
       }
     }
+    camera.updateMatrixWorld();
+    if(solo)frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    distant?.start(run?.rain??0);
+    people.forEach((a, i) => {
+      const id = close ? close[i] : i;
+      if (id === undefined) {
+        a.root.visible = false;
+        return;
+      }
+      const p = visitor(id, tick, f?.seed ?? 42);
+      a.root.visible =
+        id < crowd &&
+        (!solo || !!run || i % 4 === 1) &&
+        (!!close ||
+          f?.self.cover === id ||
+          quality !== 0 ||
+          Math.hypot(p.x - (f?.self.x ?? 0), p.z - (f?.self.z ?? 4)) < 14);
+      if(a.root.visible&&solo&&f?.self.cover!==id){
+        volume.center.set(p.x,.91,p.z);
+        a.root.visible=frustum.intersectsSphere(volume);
+      }
+      if (a.root.visible) {
+        const prev = visitor(id, tick - 1, f?.seed ?? 42);
+        const speed=Math.hypot(p.x-prev.x,p.z-prev.z)*hz;
+        const d=(p.x-camera.position.x)**2+(p.z-camera.position.z)**2;
+        if(distant&&run&&quality!==2&&id!==f?.self.cover&&d>(quality===0?12+5*pace.scale:36+13*pace.scale)){
+          distant.add(id,p,speed,dt);a.root.visible=false;
+        }else a.show(p,tick/hz+id*.35,0,speed,dt);
+      }
+    });
+    distant?.finish();
+    if (run && f) {
+      // Leave a narrow corridor between the shoulder camera and our avatar.
+      // Never hide the guest actually acting as our disguise.
+      const x = camera.position.x,
+        z = camera.position.z;
+      const dx = target.x - x,
+        dz = target.z - z,
+        len = dx * dx + dz * dz;
+      people.forEach(({ root }, id) => {
+        if (!root.visible || f.self.cover === id) return;
+        const u = root.position.x - x,
+          v = root.position.z - z;
+        const proj = (u * dx + v * dz) / Math.max(0.01, len);
+        if (proj < -0.16 || proj > 1.12) return;
+        if (Math.hypot(u - proj * dx, v - proj * dz) < 0.72 - 0.24 * proj) root.visible = false;
+      });
+    }
     renderer.render(scene, camera);
+    rendered++;
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
+    onFrame?.(performance.now());
   });
   return {
+    world: scene,
+    observe(callback?:(time:number)=>void){onFrame=callback},
+    helmet(value:boolean){helmet=value},
+    camera,
+    mission(m?: LanternRun) {
+      run = m;previous=undefined;oldGuards=[];newGuards=[];lastSpin=spin=0;stats.reset();
+      shoulderNow = 0;
+      crouchNow = 0;
+      armLength = 2.8;
+      side = 1;
+    },
+    suspend(value:boolean){
+      if(value!==paused){paused=value;last=performance.now();}
+    },
+    comfort(active: boolean) {
+      reduced = active;
+    },
     swap() {
       side = -side;
     },
@@ -688,8 +892,7 @@ export async function createScene() {
     },
     setQuality(i: number) {
       quality = i;
-      scaleFactor = 1;
-      stableFrames = lateFrames = 0;
+      pace.reset();
       resize();
     },
     dress(l: Look) {
@@ -697,8 +900,8 @@ export async function createScene() {
     },
     show(m: string) {
       const changedStudio = mode !== m;
-      mode = m;
-      studioLight.visible = m === 'studio';
+      mode = m;if(changedStudio){pace.reset();last=performance.now()}
+      studioLight.visible = m === 'studio' || (solo && m === 'home');
       if (changedStudio) resize();
       frame = null;
       pending = [];
@@ -712,9 +915,9 @@ export async function createScene() {
       if (pending.length > 5) pending.shift();
       predict(frame, k);
     },
-    update(f: Frame) {
+    update(f: Frame,remainder=0) {
       if (!frame || frame.battle?.round !== f.battle?.round) {
-        pitch = f.battle ? 0 : 0.24;
+        pitch = f.battle ? 0 : run?.hero ? 0.15 : 0.24;
         yaw = f.battle ? Math.atan2(f.self.x, f.self.z) : f.self.z < 0 ? Math.PI : 0;
         target.set(f.self.x, f.self.y, f.self.z);
         hero.reset();
@@ -726,14 +929,28 @@ export async function createScene() {
         f = { ...f, self: { ...f.self } };
         for (const k of pending) predict(f, k);
       }
+      if(run){
+        previous=frame?.self;
+        f={...f,self:{...f.self}};
+        oldGuards=newGuards;newGuards=run.guards.map(g=>({...g}));
+        lastSpin=spin;spin=run.scooter.spin;
+      }
       frame = f;
-      stamp = performance.now();
+      stamp = performance.now()-remainder*1000;
     },
     rotate(dx: number, dy: number) {
-      const scale = frame?.battle ? sensitivity * (zoomed ? 0.46 : 1) : 1;
+      const scale = frame?.battle ? sensitivity * (zoomed ? 0.46 : 1) : run?.aiming?.57:1;
       yaw -= dx * 0.007 * scale;
       dy *= scale * (invert ? -1 : 1);
       pitch = T.MathUtils.clamp(pitch + dy * 0.004, frame?.battle ? -0.6 : -0.14, 0.82);
+    },
+    follow(y: number) {
+      const delta = y - Math.PI - yaw;
+      yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * 0.31;
+    },
+    get p95(){return stats.p95()},
+    get rendered() {
+      return rendered;
     },
     get slope() {
       return -pitch;
