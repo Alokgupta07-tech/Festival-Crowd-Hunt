@@ -63,3 +63,20 @@ it('validates new wardrobe options while accepting legacy guests', () => {
     expect(wardrobe.safeParse({ ...legacy, features: { ...features, ...invalid } }).success).toBe(false);
   }
 });
+
+it('keeps tactical poses visible, allows deliberate blending and exits on a pose change', () => {
+  for (const pose of [{lean:-1},{lean:1},{stance:'crouch'},{stance:'prone'}] as const) {
+    const p=spawn(0,look);
+    const {x,z}=visitor(0,24,0);
+    Object.assign(p,{x,z,still:23});
+    step(p,{...idle,...pose},24,0,-1,visitors,true);
+    expect(p.cover).toBe(-1);
+    expect(p.still).toBe(0);
+    step(p,{...idle,...pose,blend:true},25,0,-1,visitors,true);
+    expect(p.cover).toBeGreaterThanOrEqual(0);
+    step(p,{...idle,...pose},26,0,-1,visitors,true);
+    expect(p.cover).toBeGreaterThanOrEqual(0);
+    step(p,{...idle,stance:'stand',lean:p.lean===1?-1:1},27,0,-1,visitors,true);
+    expect(p.cover).toBe(-1);
+  }
+});

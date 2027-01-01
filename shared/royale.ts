@@ -190,7 +190,10 @@ export function step(
   collision: typeof openCity = openCity,
 ) {
   const len = Math.hypot(key.x, key.z);
-  if (p.cover >= 0 && (tick >= p.until || len > 0.1 || key.jump || key.tag)) {
+  // A deliberate pose change breaks cover. Holding a pose must not trigger idle blending.
+  const poseChange = city && ((key.lean && key.lean !== p.lean) ||
+    (key.stance && key.stance !== p.stance));
+  if (p.cover >= 0 && (tick >= p.until || len > 0.1 || key.jump || key.tag || poseChange)) {
     p.cover = -1;
     p.ready = tick + hz * 5;
   }
@@ -199,12 +202,13 @@ export function step(
     p.lean = key.lean ?? 0;
     if (key.stance === 'crouch' && p.stance === 'stand' && p.speed > 5 && p.y === 0) p.slide = 14;
     p.stance = key.stance ?? 'stand';
+    if (p.stance === 'prone' || key.jump) p.slide = 0;
     if (p.swim) {
       p.stance = 'stand';
       p.slide = 0;
       p.dive = key.blend ? Math.min(120, p.dive + 1) : 0;
     } else p.dive = 0;
-    p.still = len < 0.05 && !p.swim && !p.floor && p.cover < 0 ? p.still + 1 : 0;
+    p.still = p.stance === 'stand' && !p.lean && len < 0.05 && !p.swim && !p.floor && p.cover < 0 ? p.still + 1 : 0;
   }
   if (
     !p.down &&
